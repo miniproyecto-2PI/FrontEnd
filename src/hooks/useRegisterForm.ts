@@ -57,7 +57,7 @@ export interface UseRegisterFormReturn {
 
 export function useRegisterForm(): UseRegisterFormReturn {
   const navigate = useNavigate()
-  const { register, loginWithGoogle, isAuthenticated, profileComplete } = useAuth()
+  const { register, loginWithGoogle, startGoogleLogin, isAuthenticated, profileComplete } = useAuth()
 
   // Form Data State
   const [formData, setFormData] = useState<RegisterFormData>({
@@ -202,6 +202,13 @@ export function useRegisterForm(): UseRegisterFormReturn {
   const handleGoogleSignIn = async () => {
     setIsGoogleConnecting(true)
     setGeneralAlert(null)
+
+    // En producción el backend ya tiene configurado OAuth 2.0 con Google:
+    // se sale del SPA y se vuelve por /auth/google/callback.
+    if (import.meta.env.PROD) {
+      startGoogleLogin('/panel')
+      return
+    }
 
     try {
       const result = await loginWithGoogle()

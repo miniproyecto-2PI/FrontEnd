@@ -3,9 +3,11 @@ import type { ReactNode } from 'react'
 import type { GoogleAuthResult, LoginCredentials, RegisterFormData, RegisterResponse, UserProfile } from '../types/auth'
 import {
   completeGoogleUsernameService,
+  exchangeGoogleTicketService,
   loginUserService,
   registerUser,
   signInWithGoogleService,
+  startGoogleOAuth,
 } from '../services/authService'
 import { auth, isFirebaseConfigured } from '../config/firebase'
 import { signOut } from 'firebase/auth'
@@ -27,6 +29,10 @@ interface AuthContextType {
   login: (credentials: LoginCredentials) => Promise<UserProfile>
   register: (data: RegisterFormData) => Promise<RegisterResponse>
   loginWithGoogle: () => Promise<GoogleAuthResult>
+  /** Redirige al backend para iniciar el flujo OAuth 2.0 de Google. */
+  startGoogleLogin: (redirectTo?: string) => void
+  /** Canjea el ticket que el backend entrega al volver del callback de Google. */
+  completeGoogleLogin: (code: string) => Promise<GoogleAuthResult>
   completeUsername: (username: string) => Promise<UserProfile>
   cancelGoogleAuth: () => void
   logout: () => void
@@ -82,6 +88,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result
   }
 
+  const startGoogleLogin = (redirectTo = '/panel') => {
+    startGoogleOAuth(redirectTo)
+  }
+
+  const completeGoogleLogin = async (code: string): Promise<GoogleAuthResult> => {
+    const response = await exchangeGoogleTicketService(code)
+    persistUser(response.user)
+    return {
+      user: response.user,
+      isNewUser: !response.user.profileComplete,
+      token: response.token,
+      message: response.message,
+    }
+  }
+
   const completeUsername = async (username: string): Promise<UserProfile> => {
     if (!user) throw new Error('No hay una sesión activa para completar el nombre de usuario.')
     const updated = await completeGoogleUsernameService(username, user)
@@ -131,6 +152,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         register,
         loginWithGoogle,
+        startGoogleLogin,
+        completeGoogleLogin,
         completeUsername,
         cancelGoogleAuth,
         logout,

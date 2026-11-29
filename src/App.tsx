@@ -8,6 +8,7 @@ import { HomePage, benefits } from './pages/HomePage'
 import { BaseTechnicalPage } from './pages/BaseTechnicalPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { LoginPage } from './pages/LoginPage'
+import { GoogleCallbackPage } from './pages/GoogleCallbackPage'
 import { ChooseUsernamePage } from './pages/ChooseUsernamePage'
 import { DashboardPage } from './pages/DashboardPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -23,6 +24,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/como-funciona': 'Cómo funciona',
   '/ingresar': 'Iniciar sesión',
   '/login': 'Iniciar sesión',
+  '/auth/google/callback': 'Conectando con Google',
   '/registro': 'Registrarse',
   '/elegir-usuario': 'Elegir nombre de usuario',
   '/registro/usuario': 'Elegir nombre de usuario',
@@ -109,6 +111,8 @@ function App() {
           {/* US-03: Ruta de inicio de sesión con correo y Google (/ingresar y /login) */}
           <Route path="/ingresar" element={<LoginPage />} />
           <Route path="/login" element={<Navigate to="/ingresar" replace />} />
+          {/* Vuelta del OAuth 2.0 de Google: canjea el ticket de un solo uso del backend */}
+          <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
           {/* US-01: Ruta de registro con los 4 estados y componentes base TS-06 */}
           <Route path="/registro" element={<RegisterPage />} />
           {/* US-02: Flujo de selección obligatoria de nombre de usuario tras Google Auth */}

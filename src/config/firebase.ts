@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app'
-import { browserSessionPersistence, getAuth, GoogleAuthProvider, initializeAuth } from 'firebase/auth'
+import { browserPopupRedirectResolver, browserSessionPersistence, getAuth, GoogleAuthProvider, initializeAuth } from 'firebase/auth'
 import type { Auth } from 'firebase/auth'
 
 export const isFirebaseConfigured = Boolean(
@@ -23,7 +23,10 @@ if (isFirebaseConfigured) {
     try {
       // Persistencia por pestaña: con la persistencia por defecto (IndexedDB/localStorage),
       // el SDK de Firebase comparte y sincroniza la sesión entre todas las pestañas.
-      authInstance = initializeAuth(app, { persistence: browserSessionPersistence })
+      authInstance = initializeAuth(app, {
+        persistence: browserSessionPersistence,
+        popupRedirectResolver: browserPopupRedirectResolver,
+      })
     } catch (error) {
       if ((error as { code?: string }).code !== 'auth/already-initialized') throw error
       // En recargas en caliente (HMR) el Auth ya estaba inicializado.
