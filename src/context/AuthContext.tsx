@@ -9,7 +9,7 @@ import {
 } from '../services/authService'
 import { auth, isFirebaseConfigured } from '../config/firebase'
 import { signOut } from 'firebase/auth'
-import { SESSION_EXPIRED_EVENT, clearSessionTokens } from '../services/session'
+import { SESSION_EXPIRED_EVENT, clearSessionTokens, getAccessToken, tokenUid, saveSessionTokens } from '../services/session'
 
 interface AuthContextType {
   user: UserProfile | null
@@ -34,16 +34,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(true)
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(AUTH_USER_KEY)
-      if (stored) {
-        setUser(JSON.parse(stored) as UserProfile)
+    const restore = () => {
+      try {
+        const stored = localStorage.getItem(AUTH_USER_KEY)
+        const profile: UserProfile | null = stored ? JSON.parse(stored) : null
+        const token = getAccessToken()
+        const uid = tokenUid(token)
+        setUser(token && (!uid || uid === profile?.uid) ? profile : null)
+      } catch {
+        setUser(null)
       }
-    } catch {
-      // Storage unavailable
-    } finally {
-      setIsLoading(false)
     }
+    restore()
+    setIsLoading(false)
+    const sync = (event: StorageEvent) => {
+      if (event.key === AUTH_USER_KEY || event.key === null) restore()
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
   }, [])
 
   const persistUser = (newUser: UserProfile | null) => {
@@ -68,12 +76,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = async (data: RegisterFormData): Promise<RegisterResponse> => {
     const response = await registerUser(data)
     // Sin sesión iniciada no se marca como autenticado: la tarjeta de éxito lleva al login
-    if (response.sessionStarted !== false) persistUser(response.user)
+    if (response.sessionStarted === false) {
+      clearSessionTokens()
+      persistUser(null)
+    } else {
+      persistUser(response.user)
+    }
     return response
   }
 
   const loginWithGoogle = async (): Promise<GoogleAuthResult> => {
     const result = await signInWithGoogleService()
+    if (result.token?.startsWith('mock_google_token_')) saveSessionTokens({ idToken: result.token })
     persistUser(result.user)
     return result
   }

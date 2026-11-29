@@ -2,6 +2,7 @@ import { auth, isFirebaseConfigured } from '../config/firebase'
 import { ApiError, NETWORK_ERROR_MESSAGE, TIMEOUT_MESSAGE, parseApiError } from './apiErrors'
 import {
   clearSessionTokens,
+  tokenUid,
   getAccessToken,
   getRefreshToken,
   notifySessionExpired,
@@ -44,56 +45,48 @@ export interface ApiRequestOptions {
   auth?: boolean
 }
 
-let refreshInFlight: Promise<string | null> | null = null
+const renewals = new Map<string, Promise<string | null>>()
 
-async function requestNewToken(): Promise<string | null> {
-  // Sesiones iniciadas con el SDK de Firebase (Google por ventana emergente)
-  if (isFirebaseConfigured && auth?.currentUser) {
-    try {
-      const token = await auth.currentUser.getIdToken(true)
-      saveSessionTokens({ idToken: token })
-      return token
-    } catch {
-      return null
-    }
-  }
-
-  const refreshToken = getRefreshToken()
-  if (!refreshToken) return null
-
+async function requestNewToken(original: string): Promise<string | null> {
+  const uid = tokenUid(original)
+  if (!uid) return null
+  let refreshToken = getRefreshToken()
   try {
-    const response = await fetch(`${getApiBaseUrl()}/api/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    })
-    if (!response.ok) return null
-    const json = (await response.json()) as { data?: { idToken?: string; refreshToken?: string } }
-    const idToken = json.data?.idToken
-    if (!idToken) return null
-    saveSessionTokens({ idToken, refreshToken: json.data?.refreshToken ?? refreshToken })
+    let idToken: string
+    if (refreshToken) {
+      const response = await fetch(`${getApiBaseUrl()}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      })
+      if (!response.ok) return null
+      const { data } = await response.json()
+      idToken = data.idToken
+      refreshToken = data.refreshToken ?? refreshToken
+    } else {
+      // Compatibilidad con sesiones anteriores creadas por el SDK.
+      const sdkUser = isFirebaseConfigured && auth?.currentUser
+      if (!sdkUser || sdkUser.uid !== uid) return null
+      idToken = await sdkUser.getIdToken(true)
+    }
+    if (tokenUid(idToken) !== uid || getAccessToken() !== original) return null
+    saveSessionTokens({ idToken, refreshToken })
     return idToken
   } catch {
     return null
   }
 }
 
-/** Una sola renovación a la vez aunque varias peticiones reciban 401 en paralelo. */
-export function refreshAccessToken(): Promise<string | null> {
-  refreshInFlight ??= requestNewToken().finally(() => {
-    refreshInFlight = null
-  })
-  return refreshInFlight
+export function refreshAccessToken(original = getAccessToken()): Promise<string | null> {
+  if (!original || original !== getAccessToken()) return Promise.resolve(null)
+  const pending = renewals.get(original)
+  if (pending) return pending
+  const renewal = requestNewToken(original).finally(() => renewals.delete(original))
+  renewals.set(original, renewal)
+  return renewal
 }
 
 export async function currentToken(): Promise<string | null> {
-  if (isFirebaseConfigured && auth?.currentUser) {
-    try {
-      return await auth.currentUser.getIdToken()
-    } catch {
-      // Se usa el token guardado
-    }
-  }
   return getAccessToken()
 }
 
@@ -138,9 +131,18 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   let response = await send(path, options, token)
 
   if (response.status === 401 && useAuth) {
-    token = await refreshAccessToken()
-    if (token) response = await send(path, options, token)
-    if (response.status === 401) {
+    const stored = getAccessToken()
+    if (stored === token) {
+      const renewed = await refreshAccessToken(token)
+      if (renewed) {
+        token = renewed
+        response = await send(path, options, token)
+      }
+    } else if (stored && tokenUid(stored) && tokenUid(stored) === tokenUid(token)) {
+      token = stored
+      response = await send(path, options, token)
+    }
+    if (response.status === 401 && token === getAccessToken()) {
       clearSessionTokens()
       notifySessionExpired()
     }

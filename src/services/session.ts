@@ -27,6 +27,17 @@ function write(key: string, value: string | null) {
   }
 }
 
+/** Identifica al dueño local de un token. La API verifica su firma. */
+export function tokenUid(token: string | null): string | null {
+  if (!token) return null
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return typeof payload.sub === 'string' ? payload.sub : null
+  } catch {
+    return null
+  }
+}
+
 export function getAccessToken(): string | null {
   return read(ACCESS_TOKEN_KEY)
 }
@@ -37,7 +48,7 @@ export function getRefreshToken(): string | null {
 
 export function saveSessionTokens(tokens: { idToken: string; refreshToken?: string | null }) {
   write(ACCESS_TOKEN_KEY, tokens.idToken)
-  if (tokens.refreshToken !== undefined) write(REFRESH_TOKEN_KEY, tokens.refreshToken)
+  write(REFRESH_TOKEN_KEY, tokens.refreshToken ?? null)
 }
 
 export function clearSessionTokens() {

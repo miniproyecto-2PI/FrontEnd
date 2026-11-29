@@ -381,7 +381,7 @@ export async function registerUser(formData: RegisterFormData): Promise<Register
   return {
     user: created,
     message: '¡Tu cuenta está lista!',
-    token: `token_${Date.now()}`,
+    sessionStarted: false,
   }
 }
 
@@ -449,7 +449,7 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
     try {
       const cred = await signInWithEmailAndPassword(auth, cleanEmail, password)
       const idToken = await cred.user.getIdToken()
-      localStorage.setItem(STORAGE_TOKEN_KEY, idToken)
+      saveSessionTokens({ idToken, refreshToken: cred.user.refreshToken })
       resetFailedAttempts()
 
       const meResponse = await fetch(`${baseUrl}/api/users/me`, {
@@ -518,7 +518,7 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
 
   resetFailedAttempts()
   const token = `token_sim_${Date.now()}`
-  localStorage.setItem(STORAGE_TOKEN_KEY, token)
+  saveSessionTokens({ idToken: token })
 
   const names = matched.name.split(' ')
   const firstName = names[0] || 'Estudiante'
@@ -560,7 +560,7 @@ export async function signInWithGoogleService(): Promise<GoogleAuthResult> {
     try {
       const cred = await signInWithPopup(auth, googleProvider)
       const idToken = await cred.user.getIdToken()
-      localStorage.setItem(STORAGE_TOKEN_KEY, idToken)
+      saveSessionTokens({ idToken, refreshToken: cred.user.refreshToken })
 
       // Consultar GET /api/users/me en el backend
       try {
