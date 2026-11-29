@@ -552,6 +552,47 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
   }
 }
 
+/** URL del backend que inicia el flujo OAuth 2.0 de Google. */
+export function googleOAuthUrl(redirectTo: string): string {
+  const url = new URL(`${getApiBaseUrl()}/api/auth/google`)
+  url.searchParams.set('redirect', redirectTo)
+  return url.toString()
+}
+
+/** Redirige el navegador al backend para iniciar sesión con Google. */
+export function startGoogleOAuth(redirectTo = '/panel'): void {
+  window.location.assign(googleOAuthUrl(redirectTo))
+}
+
+/**
+ * Canjea el ticket de un solo uso que la API entrega al volver del callback de Google.
+ * POST /api/auth/google/exchange
+ */
+export async function exchangeGoogleTicketService(code: string): Promise<LoginResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/google/exchange`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ code }),
+  })
+
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const error = (body as { error?: { message?: string } } | null)?.error
+    throw new AuthError(
+      typeof error?.message === 'string' ? error.message : 'No pudimos completar el inicio de sesión con Google.',
+      'UNAUTHENTICATED'
+    )
+  }
+
+  const result = parsePasswordLoginResponse(body)
+  if (!result || tokenUid(result.token) !== result.user.uid) {
+    throw new AuthError('No pudimos obtener tu perfil de Google. Intenta de nuevo.', 'UNKNOWN')
+  }
+
+  saveSessionTokens({ idToken: result.token, refreshToken: extractRefreshToken(body) })
+  return result
+}
+
 /**
  * Autenticación con Google (US-02, US-03)
  * Si el usuario ya tiene username (recurrente), profileComplete es true (US-03).
