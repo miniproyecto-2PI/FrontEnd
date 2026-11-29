@@ -552,18 +552,6 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
   }
 }
 
-/** URL del backend que inicia el flujo OAuth 2.0 de Google. */
-export function googleOAuthUrl(redirectTo: string): string {
-  const url = new URL(`${getApiBaseUrl()}/api/auth/google`)
-  url.searchParams.set('redirect', redirectTo)
-  return url.toString()
-}
-
-/** Redirige el navegador al backend para iniciar sesión con Google. */
-export function startGoogleOAuth(redirectTo = '/panel'): void {
-  window.location.assign(googleOAuthUrl(redirectTo))
-}
-
 /**
  * Canjea el ticket de un solo uso que la API entrega al volver del callback de Google.
  * POST /api/auth/google/exchange
@@ -639,6 +627,8 @@ export async function signInWithGoogleService(): Promise<GoogleAuthResult> {
         console.warn('[Google Auth] Backend no disponible para /api/users/me:', apiErr)
       }
 
+      if (import.meta.env.PROD) throw new AuthError('Google confirmó tu cuenta, pero no pudimos cargar tu perfil. Intenta de nuevo.', 'NETWORK_ERROR')
+
       // Si el backend aún no responde, construir perfil inicial desde la cuenta de Google autenticada
       const displayName = cred.user.displayName || 'Estudiante Google'
       const names = displayName.split(' ')
@@ -672,6 +662,9 @@ export async function signInWithGoogleService(): Promise<GoogleAuthResult> {
       if (errorObj?.code === 'auth/popup-closed-by-user' || errorObj?.code === 'auth/cancelled-popup-request') {
         throw new AuthError('No pudimos conectar con Google. Se cerró la ventana emergente.', 'NETWORK_ERROR')
       }
+      if (errorObj?.code === 'auth/popup-blocked') {
+        throw new AuthError('Permite las ventanas emergentes para Estudiemos y vuelve a intentar.', 'NETWORK_ERROR')
+      }
       if (errorObj?.code === 'auth/configuration-not-found' || errorObj?.code === 'auth/operation-not-allowed') {
         throw new AuthError(
           'El proveedor de Google no está activado en Firebase Authentication. Habilítalo en la consola de Firebase.',
@@ -686,12 +679,13 @@ export async function signInWithGoogleService(): Promise<GoogleAuthResult> {
       }
       console.warn('[Google Auth] Error en popup nativo:', err)
       if (err instanceof AuthError) throw err
+      if (import.meta.env.PROD) throw new AuthError('No pudimos conectar con Google. Intenta de nuevo.', 'NETWORK_ERROR')
       // Si falla por otra causa en entorno local sin red, permitir fallback
     }
   }
 
   // 2. Simulación interactiva: si el usuario de Google ya completó su perfil antes (recurrente US-03)
-  if (import.meta.env.PROD) throw new AuthError('No se pudo confirmar la cuenta de Google. Intenta de nuevo.', 'NETWORK_ERROR')
+  if (import.meta.env.PROD) throw new AuthError('El ingreso con Google no está configurado en este sitio.', 'NETWORK_ERROR')
   const storedGoogleProfile = sessionStorage.getItem(STORAGE_GOOGLE_PROFILE_KEY)
   if (storedGoogleProfile) {
     try {
