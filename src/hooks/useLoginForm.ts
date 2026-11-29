@@ -53,7 +53,7 @@ export interface UseLoginFormReturn {
 export function useLoginForm(): UseLoginFormReturn {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login, loginWithGoogle, startGoogleLogin } = useAuth()
+  const { login, loginWithGoogle } = useAuth()
 
   const [formData, setFormData] = useState<LoginFormState>({
     email: '',
@@ -201,13 +201,6 @@ export function useLoginForm(): UseLoginFormReturn {
   const handleGoogleSignIn = async () => {
     setIsGoogleConnecting(true)
     setGeneralAlert(null)
-
-    // En producción el backend ya tiene configurado OAuth 2.0 con Google:
-    // se sale del SPA y se vuelve por /auth/google/callback.
-    if (import.meta.env.PROD) {
-      startGoogleLogin(target)
-      return
-    }
 
     try {
       const result = await loginWithGoogle()
