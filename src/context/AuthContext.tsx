@@ -9,7 +9,15 @@ import {
 } from '../services/authService'
 import { auth, isFirebaseConfigured } from '../config/firebase'
 import { signOut } from 'firebase/auth'
-import { SESSION_EXPIRED_EVENT, clearSessionTokens, getAccessToken, tokenUid, saveSessionTokens } from '../services/session'
+import {
+  SESSION_EXPIRED_EVENT,
+  clearSessionTokens,
+  getAccessToken,
+  getActiveUser,
+  saveActiveUser,
+  tokenUid,
+  saveSessionTokens,
+} from '../services/session'
 
 interface AuthContextType {
   user: UserProfile | null
@@ -27,44 +35,26 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
-const AUTH_USER_KEY = 'estudiemos_active_session'
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
 
   useEffect(() => {
-    const restore = () => {
-      try {
-        const stored = localStorage.getItem(AUTH_USER_KEY)
-        const profile: UserProfile | null = stored ? JSON.parse(stored) : null
-        const token = getAccessToken()
-        const uid = tokenUid(token)
-        setUser(token && (!uid || uid === profile?.uid) ? profile : null)
-      } catch {
-        setUser(null)
-      }
+    try {
+      const stored = getActiveUser()
+      const profile: UserProfile | null = stored ? JSON.parse(stored) : null
+      const token = getAccessToken()
+      const uid = tokenUid(token)
+      setUser(token && (uid === profile?.uid || (import.meta.env.DEV && !uid)) ? profile : null)
+    } catch {
+      setUser(null)
     }
-    restore()
     setIsLoading(false)
-    const sync = (event: StorageEvent) => {
-      if (event.key === AUTH_USER_KEY || event.key === null) restore()
-    }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
   }, [])
 
   const persistUser = (newUser: UserProfile | null) => {
     setUser(newUser)
-    try {
-      if (newUser) {
-        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(newUser))
-      } else {
-        localStorage.removeItem(AUTH_USER_KEY)
-      }
-    } catch {
-      // Storage quota or error
-    }
+    saveActiveUser(newUser ? JSON.stringify(newUser) : null)
   }
 
   const login = async (credentials: LoginCredentials): Promise<UserProfile> => {
@@ -127,6 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const setUserDirectly = (newUser: UserProfile | null) => {
+    if (newUser && (user?.uid !== newUser.uid || tokenUid(getAccessToken()) !== newUser.uid)) return
     persistUser(newUser)
   }
 
