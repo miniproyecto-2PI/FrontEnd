@@ -83,14 +83,14 @@ export function DashboardPage({ openCreate = false, focusJoin = false }: Dashboa
     setState({ status: 'loading' })
     listMyRooms(controller.signal)
       .then((rooms) => {
-        if (!controller.signal.aborted) setState({ status: 'ready', rooms: sortRoomsByNewest(rooms) })
+        if (!controller.signal.aborted) setState({ status: 'ready', rooms: sortRoomsByNewest(rooms.filter(room => room.ownerId === user?.uid)) })
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         setState({ status: 'error', message: error instanceof ApiError ? error.message : 'Ocurrió un error inesperado.' })
       })
     return () => controller.abort()
-  }, [attempt])
+  }, [attempt, user?.uid])
 
   useEffect(() => {
     if (focusJoin) joinInputRef.current?.focus()

@@ -1,5 +1,5 @@
 import { Navigate, useLocation } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { useAuth } from '../../context/AuthContext'
 
 export interface ProtectedRouteProps {
@@ -36,6 +36,6 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     return <Navigate to="/elegir-usuario" state={{ from: location }} replace />
   }
 
-  return <>{children}</>
+  return <Fragment key={user.uid}>{children}</Fragment>
 }
 
