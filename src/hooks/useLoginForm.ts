@@ -53,7 +53,7 @@ export interface UseLoginFormReturn {
 export function useLoginForm(): UseLoginFormReturn {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login, loginWithGoogle, isAuthenticated, profileComplete } = useAuth()
+  const { login, loginWithGoogle } = useAuth()
 
   const [formData, setFormData] = useState<LoginFormState>({
     email: '',
@@ -84,17 +84,6 @@ export function useLoginForm(): UseLoginFormReturn {
 
   const from = (location.state as { from?: { pathname?: string } } | null)?.from
   const target = from?.pathname || '/panel'
-
-  // Si ya está autenticado al cargar la página, redirigir adecuadamente
-  useEffect(() => {
-    if (isAuthenticated) {
-      if (profileComplete) {
-        navigate(target, { replace: true })
-      } else {
-        navigate('/elegir-usuario', { replace: true, state: { from } })
-      }
-    }
-  }, [isAuthenticated, profileComplete, navigate, target, from])
 
   // Desbloqueo rápido mediante parámetro de URL (?reset=true o ?unlock=true) para pruebas
   useEffect(() => {

@@ -1,24 +1,82 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getAccessToken, getRefreshToken, saveSessionTokens, tokenUid } from '../src/services/session.ts'
+import {
+  getAccessToken,
+  getActiveUser,
+  getRefreshToken,
+  saveActiveUser,
+  saveSessionTokens,
+  tokenUid,
+} from '../src/services/session.ts'
+
+/** Simula el almacenamiento del navegador y lo instala como global. */
+function installStorage(legacyValues = {}) {
+  const sessionValues = new Map()
+  const localValues = new Map(Object.entries(legacyValues))
+  const makeStorage = (values) => ({
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  })
+
+  const previousSession = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const previousLocal = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: makeStorage(sessionValues) })
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: makeStorage(localValues) })
+
+  return {
+    sessionValues,
+    localValues,
+    restore() {
+      if (previousSession) Object.defineProperty(globalThis, 'sessionStorage', previousSession)
+      else delete globalThis.sessionStorage
+      if (previousLocal) Object.defineProperty(globalThis, 'localStorage', previousLocal)
+      else delete globalThis.localStorage
+    },
+  }
+}
+
+test('migra la sesión heredada de localStorage a sessionStorage y limpia la copia compartida', () => {
+  const storage = installStorage({
+    estudiemos_auth_token: 'token-heredado',
+    estudiemos_refresh_token: 'refresh-heredado',
+    estudiemos_active_session: '{"uid":"cuenta-heredada"}',
+  })
+  try {
+    assert.equal(getAccessToken(), 'token-heredado')
+    assert.equal(getRefreshToken(), 'refresh-heredado')
+    assert.equal(getActiveUser(), '{"uid":"cuenta-heredada"}')
+    assert.equal(storage.sessionValues.size, 3)
+    assert.equal(storage.localValues.size, 0)
+  } finally {
+    storage.restore()
+  }
+})
+
+test('guarda tokens y usuario activo en sessionStorage, no en localStorage', () => {
+  const storage = installStorage()
+  try {
+    saveSessionTokens({ idToken: 'token-a', refreshToken: 'refresh-a' })
+    saveActiveUser('{"uid":"cuenta-a"}')
+
+    assert.equal(storage.sessionValues.get('estudiemos_auth_token'), 'token-a')
+    assert.equal(storage.sessionValues.get('estudiemos_refresh_token'), 'refresh-a')
+    assert.equal(storage.sessionValues.get('estudiemos_active_session'), '{"uid":"cuenta-a"}')
+    assert.equal(storage.localValues.size, 0)
+  } finally {
+    storage.restore()
+  }
+})
 
 test('una sesión nueva sin refresh token descarta el de la cuenta anterior', () => {
-  const values = new Map()
-  const storage = {
-    getItem: key => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-    removeItem: key => values.delete(key),
-  }
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage })
+  const storage = installStorage()
   try {
     saveSessionTokens({ idToken: 'anterior', refreshToken: 'renovacion-anterior' })
     saveSessionTokens({ idToken: 'nueva' })
     assert.equal(getAccessToken(), 'nueva')
     assert.equal(getRefreshToken(), null)
   } finally {
-    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
-    else delete globalThis.localStorage
+    storage.restore()
   }
 })
 

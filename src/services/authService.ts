@@ -11,7 +11,7 @@ import type {
 import { PRESET_AVATARS } from '../constants/avatars'
 import { extractRefreshToken, parsePasswordLoginResponse } from './passwordLoginResponse'
 import { getApiBaseUrl } from './apiClient'
-import { saveSessionTokens } from './session'
+import { getAccessToken, saveSessionTokens, tokenUid } from './session'
 import { persistRegisteredAvatar } from './registeredAvatar'
 
 // Registros preexistentes para pruebas de unicidad y simulación offline
@@ -23,7 +23,6 @@ const INITIAL_USERS: Array<{ username: string; email: string; name: string; pass
 ]
 
 const STORAGE_USERS_KEY = 'estudiemos_registered_users'
-const STORAGE_TOKEN_KEY = 'estudiemos_auth_token'
 const STORAGE_GOOGLE_PROFILE_KEY = 'estudiemos_google_profile'
 const STORAGE_FAILED_ATTEMPTS_KEY = 'estudiemos_failed_attempts'
 const MAX_FAILED_ATTEMPTS = 5
@@ -416,7 +415,7 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
     if (loginResponse.ok) {
       const body: unknown = await loginResponse.json().catch(() => null)
       const result = parsePasswordLoginResponse(body)
-      if (!result) {
+      if (!result || tokenUid(result.token) !== result.user.uid || result.user.email?.trim().toLowerCase() !== cleanEmail) {
         throw new AuthError('No pudimos obtener tu perfil del servidor. Intenta de nuevo.', 'UNKNOWN')
       }
 
@@ -449,8 +448,7 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
     try {
       const cred = await signInWithEmailAndPassword(auth, cleanEmail, password)
       const idToken = await cred.user.getIdToken()
-      saveSessionTokens({ idToken, refreshToken: cred.user.refreshToken })
-      resetFailedAttempts()
+
 
       const meResponse = await fetch(`${baseUrl}/api/users/me`, {
         headers: {
@@ -462,6 +460,11 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
       if (meResponse.ok) {
         const json = (await meResponse.json()) as { data: UserProfile; message?: string }
         const profile = json.data
+        if (profile.uid !== cred.user.uid || profile.email?.trim().toLowerCase() !== cleanEmail) {
+          throw new AuthError('El perfil recibido no corresponde a esta cuenta.', 'UNKNOWN')
+        }
+        saveSessionTokens({ idToken, refreshToken: cred.user.refreshToken })
+        resetFailedAttempts()
         return {
           user: {
             ...profile,
@@ -475,6 +478,7 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
         }
       }
     } catch (err: unknown) {
+      if (err instanceof AuthError) throw err
       const errorObj = err as { code?: string; message?: string }
       const code = errorObj?.code || ''
       if (
@@ -499,6 +503,7 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
   // 3. Simulación realista offline / local de verificación de credenciales
   await new Promise((resolve) => setTimeout(resolve, 800))
 
+  if (import.meta.env.PROD) throw new AuthError('No se pudo confirmar la cuenta. Intenta de nuevo.', 'NETWORK_ERROR')
   const storedUsers = getStoredUsers()
   const matched = storedUsers.find((u) => u.email.toLowerCase() === cleanEmail)
 
@@ -560,7 +565,6 @@ export async function signInWithGoogleService(): Promise<GoogleAuthResult> {
     try {
       const cred = await signInWithPopup(auth, googleProvider)
       const idToken = await cred.user.getIdToken()
-      saveSessionTokens({ idToken, refreshToken: cred.user.refreshToken })
 
       // Consultar GET /api/users/me en el backend
       try {
@@ -574,6 +578,8 @@ export async function signInWithGoogleService(): Promise<GoogleAuthResult> {
         if (meResponse.ok) {
           const json = (await meResponse.json()) as { data: UserProfile; message?: string }
           const profile = json.data
+          if (profile.uid !== cred.user.uid) throw new AuthError('El perfil recibido no corresponde a esta cuenta.', 'UNKNOWN')
+          saveSessionTokens({ idToken, refreshToken: cred.user.refreshToken })
           return {
             user: {
               ...profile,
@@ -588,6 +594,7 @@ export async function signInWithGoogleService(): Promise<GoogleAuthResult> {
           }
         }
       } catch (apiErr) {
+        if (apiErr instanceof AuthError) throw apiErr
         console.warn('[Google Auth] Backend no disponible para /api/users/me:', apiErr)
       }
 
@@ -612,6 +619,7 @@ export async function signInWithGoogleService(): Promise<GoogleAuthResult> {
         createdAt: new Date().toISOString(),
       }
 
+      saveSessionTokens({ idToken, refreshToken: cred.user.refreshToken })
       return {
         user: googleProfile,
         isNewUser: true,
@@ -636,12 +644,14 @@ export async function signInWithGoogleService(): Promise<GoogleAuthResult> {
         )
       }
       console.warn('[Google Auth] Error en popup nativo:', err)
+      if (err instanceof AuthError) throw err
       // Si falla por otra causa en entorno local sin red, permitir fallback
     }
   }
 
   // 2. Simulación interactiva: si el usuario de Google ya completó su perfil antes (recurrente US-03)
-  const storedGoogleProfile = localStorage.getItem(STORAGE_GOOGLE_PROFILE_KEY)
+  if (import.meta.env.PROD) throw new AuthError('No se pudo confirmar la cuenta de Google. Intenta de nuevo.', 'NETWORK_ERROR')
+  const storedGoogleProfile = sessionStorage.getItem(STORAGE_GOOGLE_PROFILE_KEY)
   if (storedGoogleProfile) {
     try {
       const parsed = JSON.parse(storedGoogleProfile) as UserProfile
@@ -698,7 +708,7 @@ export async function completeGoogleUsernameService(
 ): Promise<UserProfile> {
   const baseUrl = getApiBaseUrl()
   const cleanUsername = username.trim()
-  const authToken = token || localStorage.getItem(STORAGE_TOKEN_KEY)
+  const authToken = token || getAccessToken()
 
   // 1. Intentar llamar al backend si hay token disponible
   if (authToken) {
@@ -758,6 +768,6 @@ export async function completeGoogleUsernameService(
     profileComplete: true,
     updatedAt: new Date().toISOString(),
   }
-  localStorage.setItem(STORAGE_GOOGLE_PROFILE_KEY, JSON.stringify(completedProfile))
+  sessionStorage.setItem(STORAGE_GOOGLE_PROFILE_KEY, JSON.stringify(completedProfile))
   return completedProfile
 }

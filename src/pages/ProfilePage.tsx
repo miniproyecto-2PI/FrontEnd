@@ -16,7 +16,7 @@ type LoadState =
 
 /** US-04 · /perfil: ver y editar los datos del estudiante (GET y PATCH /api/users/me). */
 export function ProfilePage() {
-  const { setUserDirectly } = useAuth()
+  const { user, setUserDirectly } = useAuth()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
@@ -25,6 +25,8 @@ export function ProfilePage() {
     setState({ status: 'loading' })
     getMyProfile(controller.signal)
       .then((profile) => {
+        if (controller.signal.aborted) return
+        if (profile.uid !== user?.uid) throw new Error('El perfil recibido no corresponde a esta cuenta.')
         setState({ status: 'ready', profile })
         setUserDirectly(profile)
       })
@@ -36,7 +38,7 @@ export function ProfilePage() {
     return () => controller.abort()
     // setUserDirectly cambia en cada render del AuthProvider; solo se recarga al reintentar
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt])
+  }, [attempt, user?.uid])
 
   const handleSaved = useCallback((profile: UserProfile) => setUserDirectly(profile), [setUserDirectly])
 

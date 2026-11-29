@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app'
-import { getAuth, GoogleAuthProvider } from 'firebase/auth'
+import { browserSessionPersistence, getAuth, GoogleAuthProvider, initializeAuth } from 'firebase/auth'
 import type { Auth } from 'firebase/auth'
 
 export const isFirebaseConfigured = Boolean(
@@ -20,7 +20,15 @@ if (isFirebaseConfigured) {
       appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
     }
     const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0]
-    authInstance = getAuth(app)
+    try {
+      // Persistencia por pestaña: con la persistencia por defecto (IndexedDB/localStorage),
+      // el SDK de Firebase comparte y sincroniza la sesión entre todas las pestañas.
+      authInstance = initializeAuth(app, { persistence: browserSessionPersistence })
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'auth/already-initialized') throw error
+      // En recargas en caliente (HMR) el Auth ya estaba inicializado.
+      authInstance = getAuth(app)
+    }
     googleProviderInstance = new GoogleAuthProvider()
     googleProviderInstance.setCustomParameters({ prompt: 'select_account' })
   } catch (error) {
