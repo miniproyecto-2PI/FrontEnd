@@ -19,6 +19,10 @@ function setup(t, id) {
         track: null, async replaceTrack(track) { this.track = track },
       } })
     }
+    createDataChannel() {
+      this.channel = { readyState: 'connecting', sent: [], send(value) { this.sent.push(JSON.parse(value)) } }
+      return this.channel
+    }
     getTransceivers() { return this.senders }
     async createOffer() { return { type: 'offer', sdp: 'offer' } }
     async createAnswer() { return { type: 'answer', sdp: 'answer' } }
@@ -82,4 +86,27 @@ test('el receptor conserva ICE temprano y adjunta audio y video al responder', a
   env.session.setLocal(null,mediaOff)
   await flush()
   assert.deepEqual(env.links[0].senders.map(t => t.sender.track), [null,null])
+})
+
+test('los dos navegadores reciben un estado inicial cuando Realtime solo anuncia peerId y uid', async t => {
+  const first = setup(t, 'A')
+  first.receive('room:peer-joined', { peer: { peerId: 'B', uid: 'bea' } })
+  const second = setup(t, 'B')
+  second.receive('room:peers', { peers: [{ peerId: 'A', uid: 'ana' }, { peerId: 'B', uid: 'bea' }] })
+  for (const env of [first, second]) {
+    assert.equal(env.peers().length, 1)
+    assert.equal(env.peers()[0].media.cameraEnabled, false)
+    assert.equal(env.peers()[0].media.micEnabled, false)
+  }
+  const channel = first.links[0].channel
+  channel.readyState = 'open'
+  channel.onopen()
+  const enabled = { micEnabled: true, cameraEnabled: true }
+  second.links[0].channel.onmessage({ data: JSON.stringify(channel.sent[0]) })
+  first.session.setLocal(null, enabled)
+  await flush()
+  second.links[0].channel.onmessage({ data: JSON.stringify(channel.sent.at(-1)) })
+  assert.deepEqual(second.peers()[0].media, enabled)
+  second.receive('room:peer-media', { peerId: 'A' })
+  assert.deepEqual(second.peers()[0].media, enabled)
 })

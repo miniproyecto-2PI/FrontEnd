@@ -1,20 +1,29 @@
 import type { Socket } from 'socket.io-client'
 
 export interface MediaState { micEnabled: boolean; cameraEnabled: boolean; screenEnabled?: boolean }
-interface Peer { peerId: string; uid: string; media: MediaState }
+interface Peer { peerId: string; uid: string; media?: MediaState }
 export interface RemotePeer extends Peer {
+  media: MediaState
   stream: MediaStream
   status: 'connecting' | 'connected' | 'retrying' | 'failed'
 }
 interface Link {
   remote: RemotePeer
   pc: RTCPeerConnection
+  stateChannel?: RTCDataChannel
   pending: RTCIceCandidateInit[]
   queue: Promise<void>
   timer?: number
   retried: boolean
 }
 export const mediaOff: MediaState = { micEnabled: false, cameraEnabled: false }
+
+function isMediaState(value: unknown): value is MediaState {
+  return typeof value === 'object' && value !== null
+    && 'micEnabled' in value && typeof value.micEnabled === 'boolean'
+    && 'cameraEnabled' in value && typeof value.cameraEnabled === 'boolean'
+    && (!('screenEnabled' in value) || typeof value.screenEnabled === 'boolean')
+}
 
 export function connectRoomMedia(socket: Socket, roomId: string, update: (peers: RemotePeer[]) => void) {
   const links = new Map<string, Link>()
@@ -70,9 +79,21 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
   function add(peer: Peer) {
     if (peer.peerId === socket.id || links.has(peer.peerId) || !window.RTCPeerConnection) return
     const pc = new RTCPeerConnection()
-    const remote: RemotePeer = { ...peer, stream: new MediaStream(), status: 'connecting' }
+    const remote: RemotePeer = { ...peer, media: peer.media ?? mediaOff, stream: new MediaStream(), status: 'connecting' }
     const link: Link = { remote, pc, queue: Promise.resolve(), pending: [], retried: false }
     links.set(peer.peerId, link)
+    // With identity-only presence, synchronize device toggles directly between browsers.
+    if (!peer.media) {
+      const channel = pc.createDataChannel('media-state', { negotiated: true, id: 0 })
+      link.stateChannel = channel
+      channel.onopen = () => { if (channel.readyState === 'open') channel.send(JSON.stringify(media)) }
+      channel.onmessage = ({ data }) => {
+        if (typeof data !== 'string' || data.length > 256 || links.get(peer.peerId) !== link) return
+        let state: unknown
+        try { state = JSON.parse(data) } catch { return }
+        if (isMediaState(state)) { remote.media = state; publish() }
+      }
+    }
     // A stable ordering gives each pair one offerer, including simultaneous joins.
     const initiator = Boolean(socket.id && socket.id < peer.peerId)
     if (initiator) {
@@ -116,7 +137,7 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
   socket.on('room:peer-left', event => { if (event.roomId === roomId) remove(event.peerId) })
   socket.on('room:peer-media', event => {
     const link = links.get(event.peerId)
-    if (event.roomId === roomId && link) { link.remote.media = event.media; publish() }
+    if (event.roomId === roomId && link && isMediaState(event.media)) { link.remote.media = event.media; publish() }
   })
   for (const type of ['offer', 'answer', 'ice-candidate']) {
     socket.on('webrtc:' + type, event => {
@@ -150,6 +171,7 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
       media = state
       if (joined && socket.connected) socket.emit('room:media-state', { roomId, media })
       for (const link of links.values()) run(link, async () => {
+        if (link.stateChannel?.readyState === 'open') link.stateChannel.send(JSON.stringify(state))
         for (const transceiver of link.pc.getTransceivers()) {
           const track = next?.getTracks().find(t => t.kind === transceiver.receiver.track.kind) ?? null
           if (transceiver.sender.track !== track) await transceiver.sender.replaceTrack(track)
