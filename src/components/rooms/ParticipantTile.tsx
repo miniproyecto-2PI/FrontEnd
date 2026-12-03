@@ -53,12 +53,11 @@ export function ParticipantTile({ person, own, host, stream, media, status, togg
           <input type="range" min="0" max="100" value={volume} disabled={muted} onChange={e => setVolume(Number(e.target.value))}/><output>{volume}%</output></label>
           <label><input type="checkbox" checked={muted} onChange={e => setMuted(e.target.checked)}/> Silenciar para mí</label>
         </div></details>}
-      <div className="av-devices">{(['audio', 'video'] as const).map(kind => {
+      {own && <div className="av-devices">{(['audio', 'video'] as const).map(kind => {
         const enabled = kind === 'audio' ? media.micEnabled : media.cameraEnabled
         const device = kind === 'audio' ? 'Micrófono' : 'Cámara'
-        return own ? <button type="button" key={kind} disabled={pending} aria-pressed={enabled} aria-label={device} title={(enabled ? 'Desactivar ' : 'Activar ') + device.toLowerCase()} onClick={() => toggle(kind)}><Icon kind={kind} off={!enabled}/></button>
-          : <span key={kind} title={device + (enabled ? ' activo' : ' inactivo')} aria-hidden="true"><Icon kind={kind} off={!enabled}/></span>
-      })}</div>
+        return <button type="button" key={kind} disabled={pending} aria-pressed={enabled} aria-label={device} title={(enabled ? 'Desactivar ' : 'Activar ') + device.toLowerCase()} onClick={() => toggle(kind)}><Icon kind={kind} off={!enabled}/></button>
+      })}</div>}
     </div>
     <div className="av-name"><strong>{name}</strong>{host && <HostBadge/>}</div>
     {!own && status !== 'connected' && <p role="status" className="av-status">{(status === 'failed' || unavailable) ? 'La conexión con ' + name + ' falló. El chat sigue disponible.' : status === 'retrying' ? 'No pudimos conectar con ' + name + '. Reintentando…' : 'Conectando con ' + name + '…'}</p>}
