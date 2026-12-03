@@ -33,6 +33,7 @@ export function useRoomRealtime(roomId: string, handlers: {
 }) {
   const mesh = useRef<ReturnType<typeof connectRoomMedia> | null>(null)
   const [remotePeers, setRemotePeers] = useState<RemotePeer[]>([])
+  const [announcement, setAnnouncement] = useState('')
   const callbacks = useRef(handlers)
   useEffect(() => { callbacks.current = handlers }, [handlers])
   const socketRef = useRef<Socket<RoomEvents, ClientEvents> | null>(null)
@@ -118,9 +119,11 @@ export function useRoomRealtime(roomId: string, handlers: {
       if (event.roomId === roomId) setParticipants(event.participants)
     })
     socket.on('room:user-joined', ({ roomId: id, participant }) => {
+      if (id === roomId) setAnnouncement(participant.name + ' entró a la sala.')
       if (id === roomId) setParticipants((people) => [...people.filter((person) => person.uid !== participant.uid), participant])
     })
     socket.on('room:user-left', ({ roomId: id, participant }) => {
+      if (id === roomId) setAnnouncement(participant.name + ' salió de la sala.')
       if (id === roomId) setParticipants((people) => people.filter((person) => person.uid !== participant.uid))
     })
     socket.on('room:updated', (event) => {
@@ -166,5 +169,5 @@ export function useRoomRealtime(roomId: string, handlers: {
     mesh.current?.setLocal(stream, state)
   }, [])
 
-  return { remotePeers, setLocal, connection, failure, participants, generation, send, retry: () => setAttempt((value) => value + 1) }
+  return { remotePeers, announcement, setLocal, connection, failure, participants, generation, send, retry: () => setAttempt((value) => value + 1) }
 }

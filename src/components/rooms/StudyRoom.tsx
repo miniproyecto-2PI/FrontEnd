@@ -8,7 +8,9 @@ import type { Room, Participant } from '../../services/roomService'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { ParticipantTile } from './ParticipantTile'
 import { useLocalMedia } from '../../hooks/useLocalMedia'
+import { mediaOff } from '../../services/roomMedia'
 import { CopyRoomIdButton } from './CopyRoomIdButton'
 import { ManageRoomDialog, RoomManagementButtons } from './ManageRoomDialog'
 import type { ManageRoomAction } from './ManageRoomDialog'
@@ -138,6 +140,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
 
   return (
     <>
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{realtime.announcement}</p>
       <Dialog open={permissionOpen && !removed} onClose={continueWithChat} hideClose
         title={local.pending ? 'Pidiendo permiso…' : 'Permitir cámara y micrófono'}
         description={local.pending ? 'Responde a la solicitud de tu navegador.' : 'Activa tu cámara y micrófono para que tu grupo te vea y te escuche.'}>
@@ -212,13 +215,21 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             {!permissionOpen && (!local.stream || local.message) && <Button variant="outline" disabled={local.pending} onClick={() => setPermissionOpen(true)}>
               {local.pending ? 'Pidiendo permiso…' : 'Configurar cámara y micrófono'}
             </Button>}
-            <ul className="study-people-list">{people.map(person => {
-              const own = person.uid === viewer.uid
-              const stream = own ? local.stream : realtime.remotePeers.find(peer => peer.uid === person.uid)?.stream
-              return <li key={person.uid}><video autoPlay playsInline muted={own} aria-label={'Video de ' + person.name}
-                ref={element => { if (element && element.srcObject !== stream) element.srcObject = stream ?? null }}/>
-                <strong>{person.name}{own ? ' (Tú)' : ''}</strong></li>
-            })}</ul>
+            {!joining && <ul aria-label="Participantes en la sala" className="av-grid" data-columns={people.length > 4 ? 3 : Math.min(people.length, 2)}>
+              {people.map(person => {
+                const own = person.uid === viewer.uid
+                const peers = realtime.remotePeers.filter(p => p.uid === person.uid)
+                const peer = peers.find(p => p.media.cameraEnabled || p.media.screenEnabled) ?? peers.find(p => p.media.micEnabled) ?? peers[0]
+                return <ParticipantTile key={person.uid} person={person} own={own} host={person.uid === room.ownerId}
+                  stream={own ? local.stream : peer?.stream} media={own ? local.state : peer?.media ?? mediaOff}
+                  status={peer?.status} pending={local.pending} toggle={kind => {
+                    if (local.stream) local.toggle(kind)
+                    else setPermissionOpen(true)
+                  }}/>
+              })}
+            </ul>}
+            {connected && people.length === 1 && <div className="av-invite"><p>Comparte el ID para que tu grupo entre.</p>
+              <CopyRoomIdButton roomId={room.id} roomName={room.name}/></div>}
           </section>
         </div>
         <div className="study-room-chat" id="room-chat-panel" data-visible={tab === 'chat'}

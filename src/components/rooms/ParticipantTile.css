@@ -1,0 +1,43 @@
+.av-grid {
+  display: grid;
+  align-items: start;
+  gap: .85rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.av-tile {
+  position: relative;
+  border-radius: .75rem;
+  background: #eaf5ff;
+  color: #001e2d;
+}
+.av-frame { aspect-ratio: 16 / 9; display: grid; place-items: center; position: relative; overflow: hidden; border-radius: .75rem; }
+.av-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0b2540; }
+.av-avatar { width: clamp(2.5rem, 5vw, 4rem); height: auto; aspect-ratio: 1; font-size: 1.125rem; }
+.av-strip { position: absolute; inset: .5rem .5rem auto; display: flex; align-items: start; justify-content: space-between; pointer-events: none; }
+.av-strip > * { pointer-events: auto; }
+.av-devices { display: flex; gap: .25rem; margin-left: auto; }
+.av-devices > *, .av-volume summary {
+  display: grid; place-items: center; width: 2.75rem; height: 2.75rem;
+  border: 1px solid #c2c6d5; background: #fff; color: #1f4e79; border-radius: .5rem;
+}
+.av-devices [aria-pressed=true] { background: #0059c6; color: #fff; }
+.av-volume summary { list-style: none; cursor: pointer; }
+.av-volume summary::-webkit-details-marker { display: none; }
+.av-volume-panel {
+  position: absolute; z-index: 4; top: 3rem; left: 0; width: min(14rem, 100%);
+  display: grid; gap: .5rem; padding: .75rem; background: white; border: 1px solid #c2c6d5;
+  border-radius: .6rem; box-shadow: 0 3px 12px #001e2d22; font-size: .875rem;
+}
+.av-volume-panel input[type=range] { width: 100%; accent-color: #0059c6; }
+.av-name, .av-invite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.av-name, .av-status { padding: .5rem .75rem; font-size: .875rem; overflow-wrap: anywhere; }
+.av-status { padding-top: 0; }
+.av-grid :focus-visible { outline: 3px solid #0059c6; outline-offset: 2px; }
+@media (min-width: 520px) {
+  .av-grid:not([data-columns="1"]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 768px) {
+  .av-grid[data-columns="3"] { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .av-grid[data-columns="3"] .av-strip { position: relative; inset: auto; padding: .25rem; flex-wrap: wrap; }
+  .av-grid[data-columns="3"] .av-volume-panel { top: auto; bottom: 100%; }
+}
