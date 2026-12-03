@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { connectRoomMedia } from '../services/roomMedia'
+import type { RemotePeer, MediaState } from '../services/roomMedia'
 import { io } from 'socket.io-client'
 import type { Socket } from 'socket.io-client'
 import { currentToken, refreshAccessToken } from '../services/apiClient'
@@ -29,9 +31,13 @@ export function useRoomRealtime(roomId: string, handlers: {
   onRename: (name: string) => void
   onDelete: (duringJoin: boolean) => void
 }) {
+  const mesh = useRef<ReturnType<typeof connectRoomMedia> | null>(null)
+  const [remotePeers, setRemotePeers] = useState<RemotePeer[]>([])
+  const [announcement, setAnnouncement] = useState('')
   const callbacks = useRef(handlers)
   useEffect(() => { callbacks.current = handlers }, [handlers])
   const socketRef = useRef<Socket<RoomEvents, ClientEvents> | null>(null)
+  const latestMedia = useRef<{ stream: MediaStream | null; state: MediaState } | null>(null)
   const joined = useRef(false)
   const [connection, setConnection] = useState<Connection>('joining')
   const [participants, setParticipants] = useState<Participant[]>([])
@@ -62,6 +68,10 @@ export function useRoomRealtime(roomId: string, handlers: {
       ) },
     })
     socketRef.current = socket
+    const session = connectRoomMedia(socket, roomId, setRemotePeers)
+    mesh.current = session
+    if (latestMedia.current) session.setLocal(latestMedia.current.stream, latestMedia.current.state)
+    window.addEventListener('pagehide', session.leave)
 
     socket.on('connect', () => {
       socket.timeout(12_000).emit('room:join', { roomId }, (timeout, ack) => {
@@ -109,9 +119,11 @@ export function useRoomRealtime(roomId: string, handlers: {
       if (event.roomId === roomId) setParticipants(event.participants)
     })
     socket.on('room:user-joined', ({ roomId: id, participant }) => {
+      if (id === roomId) setAnnouncement(participant.name + ' entró a la sala.')
       if (id === roomId) setParticipants((people) => [...people.filter((person) => person.uid !== participant.uid), participant])
     })
     socket.on('room:user-left', ({ roomId: id, participant }) => {
+      if (id === roomId) setAnnouncement(participant.name + ' salió de la sala.')
       if (id === roomId) setParticipants((people) => people.filter((person) => person.uid !== participant.uid))
     })
     socket.on('room:updated', (event) => {
@@ -133,6 +145,9 @@ export function useRoomRealtime(roomId: string, handlers: {
     socket.connect()
 
     return () => {
+      window.removeEventListener('pagehide', session.leave)
+      session.leave()
+      mesh.current = null
       active = false
       joined.current = false
       socketRef.current = null
@@ -149,5 +164,10 @@ export function useRoomRealtime(roomId: string, handlers: {
     return ack.data.id
   }
 
-  return { connection, failure, participants, generation, send, retry: () => setAttempt((value) => value + 1) }
+  const setLocal = useCallback((stream: MediaStream | null, state: MediaState) => {
+    latestMedia.current = { stream, state }
+    mesh.current?.setLocal(stream, state)
+  }, [])
+
+  return { remotePeers, announcement, setLocal, connection, failure, participants, generation, send, retry: () => setAttempt((value) => value + 1) }
 }
