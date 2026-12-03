@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { setImmediate as flush } from 'node:timers/promises'
+import { connectRoomMedia, mediaOff } from '../src/services/roomMedia.ts'
+
+function setup(t, id) {
+  const roomId = 'ABCDEFGH'
+  const sent = []
+  const events = new Map()
+  const links = []
+  class Connection {
+    constructor() { links.push(this) }
+    candidates = []
+    senders = []
+    signalingState = 'stable'
+    setConfiguration(value) { this.config = value }
+    addTransceiver(kind) {
+      this.senders.push({ receiver: { track: { kind } }, sender: {
+        track: null, async replaceTrack(track) { this.track = track },
+      } })
+    }
+    getTransceivers() { return this.senders }
+    async createOffer() { return { type: 'offer', sdp: 'offer' } }
+    async createAnswer() { return { type: 'answer', sdp: 'answer' } }
+    async setLocalDescription(sdp) { this.localDescription = sdp }
+    async setRemoteDescription(sdp) {
+      this.remoteDescription = sdp
+      if (sdp.type === 'offer') for (const kind of ['audio','video']) this.addTransceiver(kind)
+    }
+    async addIceCandidate(candidate) { this.candidates.push(candidate) }
+    close() { this.signalingState = 'closed' }
+  }
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.RTCPeerConnection
+    delete globalThis.MediaStream
+  })
+  globalThis.window = { RTCPeerConnection: Connection, setTimeout }
+  globalThis.RTCPeerConnection = Connection
+  globalThis.MediaStream = class {}
+  const socket = { id, connected: true, on: (event, handler) => events.set(event, handler),
+    emit: (event, payload) => sent.push([event,payload]),
+    timeout: () => ({ emitWithAck: async () => ({ ok:true, data: { iceServers: [] } }) }) }
+  let peers = []
+  const session = connectRoomMedia(socket, roomId, list => { peers = list })
+  t.after(() => session.leave())
+  return { roomId, session, sent, links, peers: () => peers,
+    receive: (event, data) => events.get(event)({ roomId, ...data }) }
+}
+
+test('una conexión por par remoto, sin duplicados, y limpieza al salir', async t => {
+  const env = setup(t, 'A')
+  const peers = ['A','B','C'].map(peerId => ({ peerId, uid: peerId, media: mediaOff }))
+  env.receive('room:peers', { peers })
+  env.receive('room:peer-joined', { peer: peers[1] })
+  await flush()
+  assert.equal(env.links.length, 2)
+  assert.deepEqual(env.sent.filter(([e]) => e === 'webrtc:offer').map(([,p]) => p.to), ['B','C'])
+  env.receive('room:peer-left', { peerId:'B', roomId:'OTRASALA' })
+  assert.equal(env.peers().length, 2)
+  env.receive('room:peer-left', { peerId:'B' })
+  assert.equal(env.links[0].signalingState, 'closed')
+  assert.equal(env.peers().length, 1)
+  env.session.leave()
+  assert.equal(env.links[1].signalingState, 'closed')
+  assert.equal(env.sent.at(-1)[0], 'room:leave')
+})
+
+test('el receptor conserva ICE temprano y adjunta audio y video al responder', async t => {
+  const env = setup(t,'B')
+  const tracks = [{kind:'audio'}, {kind:'video'}]
+  env.session.setLocal({getTracks: () => tracks}, { micEnabled:true, cameraEnabled:true })
+  env.receive('room:peers', { peers:[{peerId:'A',uid:'ana',media:mediaOff}] })
+  env.receive('webrtc:ice-candidate', {from:'A',candidate:{candidate:'ice'}})
+  env.receive('webrtc:offer', {from:'A',description:{type:'offer',sdp:'offer'}})
+  await flush()
+  assert.deepEqual(env.links[0].candidates, [{candidate:'ice'}])
+  assert.deepEqual(env.links[0].senders.map(t => t.sender.track), tracks)
+  assert.equal(env.sent.at(-1)[0], 'webrtc:answer')
+  env.receive('room:peer-media', { peerId:'A', media:{micEnabled:true,cameraEnabled:false} })
+  assert.equal(env.peers()[0].media.micEnabled,true)
+  env.session.setLocal(null,mediaOff)
+  await flush()
+  assert.deepEqual(env.links[0].senders.map(t => t.sender.track), [null,null])
+})

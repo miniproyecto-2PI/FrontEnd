@@ -8,7 +8,7 @@ import type { Room, Participant } from '../../services/roomService'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { UserAvatar } from '../ui/UserAvatar'
+import { useLocalMedia } from '../../hooks/useLocalMedia'
 import { CopyRoomIdButton } from './CopyRoomIdButton'
 import { ManageRoomDialog, RoomManagementButtons } from './ManageRoomDialog'
 import type { ManageRoomAction } from './ManageRoomDialog'
@@ -34,7 +34,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const [action, setAction] = useState<ManageRoomAction>()
   const [notice, setNotice] = useState(justCreated ? '¡Tu sala está lista para estudiar!' : '')
   const [removed, setRemoved] = useState(false)
-  const [tab, setTab] = useState<'chat' | 'participants'>('chat')
+  const [tab, setTab] = useState<'chat' | 'participants'>('participants')
   const heading = useRef<HTMLHeadingElement>(null)
   const mobileHeading = useRef<HTMLHeadingElement>(null)
   const actionTrigger = useRef<HTMLElement>(null)
@@ -43,6 +43,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const desktop = useSyncExternalStore(subscribeToLayout, () => window.matchMedia(desktopQuery).matches)
   const owner = viewer.uid === room.ownerId
   const ownDeletion = useRef(false)
+  const local = useLocalMedia()
+  const [permissionOpen, setPermissionOpen] = useState(true)
   const chat = useRoomChat(room.id)
   const loadHistory = useRef(chat.loadHistory)
 
@@ -67,6 +69,18 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
       }
     },
   })
+
+  const { setLocal } = realtime
+  useEffect(() => { setLocal(local.stream, local.state) }, [setLocal, local.stream, local.state])
+  const { stop } = local
+  useEffect(() => { if (removed) stop() }, [removed, stop])
+  const people = realtime.participants.some(p => p.uid === viewer.uid)
+    ? realtime.participants : [viewer, ...realtime.participants]
+  function continueWithChat() {
+    setPermissionOpen(false)
+    if (local.pending) stop()
+    setTab('chat')
+  }
 
   useEffect(() => { (desktop ? heading : mobileHeading).current?.focus() }, [])
   useEffect(() => { document.title = `Sala ${room.name} | Estudiemos` }, [room.name])
@@ -115,7 +129,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   }[realtime.connection]
 
   const joining = realtime.connection === 'joining'
-  const exit = <Link className="study-exit gap-2" to="/panel">
+  const exit = <Link className="study-exit gap-2" to="/panel" state={{ roomNotice: 'Saliste de la sala', roomNoticeName: room.name }}>
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <path strokeLinecap="round" strokeLinejoin="round" d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4m5-4 5-5-5-5m5 5H8" />
     </svg>
@@ -124,6 +138,14 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
 
   return (
     <>
+      <Dialog open={permissionOpen && !removed} onClose={continueWithChat} hideClose
+        title={local.pending ? 'Pidiendo permiso…' : 'Permitir cámara y micrófono'}
+        description={local.pending ? 'Responde a la solicitud de tu navegador.' : 'Activa tu cámara y micrófono para que tu grupo te vea y te escuche.'}>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={local.pending} onClick={async () => { await local.enable(); setPermissionOpen(false) }}>Permitir</Button>
+          <Button variant="outline" onClick={continueWithChat}>Continuar con el chat</Button>
+        </div>
+      </Dialog>
       {notice && <Alert variant="success" title={notice} onDismiss={() => setNotice('')}>
         {notice === 'Sala actualizada' ? `Ahora se llama «${room.name}».` : 'Comparte el ID con tu grupo para que se unan.'}
       </Alert>}
@@ -186,23 +208,17 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
               </div>
             </div>}
             {!joining && !connected && <p className="text-sm text-[#424753]">La lista se actualizará cuando vuelva la conexión.</p>}
-            {connected && realtime.participants.length === 1 && realtime.participants[0].uid === viewer.uid && <p>Solo tú en la sala</p>}
-            <ul className="study-people-list">
-              {realtime.participants.map((person) => <li key={person.uid} className="study-person">
-                <UserAvatar avatar={person.avatar} firstName={person.name} className="size-10 text-sm md:size-16 md:text-xl" />
-                <div className="min-w-0 [overflow-wrap:anywhere]">
-                  <p className="font-semibold">{person.name}{person.uid === viewer.uid ? ' (tú)' : ''}</p>
-                  {person.uid === room.ownerId && <HostBadge />}
-                </div>
-              </li>)}
-              {connected && realtime.participants.length % 2 === 1 && <li className="study-person study-person-empty">
-                <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                  <circle cx="9" cy="7" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2m4-12v8m-4-4h8" />
-                </svg>
-                Espacio disponible
-              </li>}
-            </ul>
-            <p className="study-room-media">Muy pronto: audio y video en esta zona.</p>
+            {local.message && <Alert title="Revisa tus dispositivos">{local.message} Puedes seguir usando el chat.</Alert>}
+            {!permissionOpen && (!local.stream || local.message) && <Button variant="outline" disabled={local.pending} onClick={() => setPermissionOpen(true)}>
+              {local.pending ? 'Pidiendo permiso…' : 'Configurar cámara y micrófono'}
+            </Button>}
+            <ul className="study-people-list">{people.map(person => {
+              const own = person.uid === viewer.uid
+              const stream = own ? local.stream : realtime.remotePeers.find(peer => peer.uid === person.uid)?.stream
+              return <li key={person.uid}><video autoPlay playsInline muted={own} aria-label={'Video de ' + person.name}
+                ref={element => { if (element && element.srcObject !== stream) element.srcObject = stream ?? null }}/>
+                <strong>{person.name}{own ? ' (Tú)' : ''}</strong></li>
+            })}</ul>
           </section>
         </div>
         <div className="study-room-chat" id="room-chat-panel" data-visible={tab === 'chat'}

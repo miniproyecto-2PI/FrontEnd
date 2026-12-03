@@ -140,6 +140,7 @@ export function DashboardPage({ openCreate = false, focusJoin = false }: Dashboa
           role={feedback.title === 'El anfitrión eliminó la sala' ? 'alert' : 'status'} title={feedback.title}
           onDismiss={() => setFeedback(undefined)} className="mx-auto mb-6 max-w-[1000px]">
           {feedback.name && (feedback.title === 'Sala actualizada' ? `Ahora se llama «${feedback.name}».`
+            : feedback.title === 'Saliste de la sala' ? `Tu cámara y tu micrófono están desactivados. Puedes volver a entrar a «${feedback.name}» desde tu panel.`
             : feedback.title === 'Sala eliminada' ? `«${feedback.name}» y todo su chat se eliminaron.`
               : `«${feedback.name}» y su chat ya no existen. Te trajimos de vuelta a tu panel.`)}
         </Alert>}
