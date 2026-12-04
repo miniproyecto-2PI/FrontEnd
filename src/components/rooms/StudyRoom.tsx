@@ -235,7 +235,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
         action={<Button variant="outline" onClick={realtime.retry}>Reintentar</Button>}>
         {realtime.failure || 'El servicio en tiempo real no está disponible. Inténtalo de nuevo.'}
       </Alert>}
-      <section aria-label="Información y acciones de la sala" className="study-room-card study-room-info"
+      <div className="room-layout">
+      <aside aria-label="Información y acciones de la sala" className="study-room-card study-room-info"
         onPointerEnter={event => { if (event.pointerType === 'mouse') setInfoOpen(true) }}
         onPointerLeave={event => {
           if (event.pointerType === 'mouse' && !event.currentTarget.querySelector('#room-info-details :focus')) setInfoOpen(false)
@@ -269,7 +270,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             }} />}
           </div>
         </div>
-      </section>
+      </aside>
       <div className="study-room-tabs" role="tablist" aria-label="Zonas de la sala"
         onKeyDown={(event) => {
           const keyboardTab = { ArrowLeft: tab === 'chat' ? 'participants' : 'chat',
@@ -344,6 +345,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             {person.name}{person.uid === viewer.uid && ' (Tú)'}{person.uid === room.ownerId && ' · Anfitrión'}
           </button>)}
         </aside>}
+      </div>
       </div>
       {expanded && <nav className="room-stage-controls" aria-label="Controles de la sala">
         <button className="study-exit" aria-controls="room-chat-panel" aria-pressed={sidePanel === 'chat'}
