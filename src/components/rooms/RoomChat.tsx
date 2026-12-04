@@ -77,10 +77,10 @@ export function RoomChat({ chat, author, connected, send, visible }: {
   }
 
   return (
-    <section aria-labelledby="chat-mobile-title" className="study-room-card overflow-hidden">
+    <section aria-labelledby="chat-mobile-title" className="study-chat-card study-room-card overflow-hidden">
       <h2 id="chat-title" className="hidden items-center gap-2 border-b border-[#C2C6D5] px-6 py-4 font-['Plus_Jakarta_Sans',sans-serif] text-lg font-semibold md:flex">{chatIcon} Chat de la sala</h2>
       <span className="sr-only" id="chat-mobile-title">Chat de la sala</span>
-      <div className="relative">
+      <div className="study-chat-history relative">
         <div ref={list} tabIndex={0} aria-label="Historial de mensajes" className="study-chat-scroll"
           onScroll={(event) => {
             if (!visible) return
@@ -162,7 +162,6 @@ export function RoomChat({ chat, author, connected, send, visible }: {
         </p>}
         {!connected && <p id={`${inputId}-connection`} className="text-sm text-[#424753]">Podrás enviar mensajes cuando se conecte el chat.</p>}
         <div className="study-chat-send">
-          <span className="hidden text-sm text-[#424753] md:inline">Enter para enviar · Shift + Enter para una nueva línea</span>
           <Button type="submit" disabled={!canSend} icon={sendIcon}>Enviar</Button>
         </div>
       </form>
