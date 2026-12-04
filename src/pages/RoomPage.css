@@ -456,11 +456,30 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
 @media (min-width: 768px) {
   #root > main:has(.room-session) { padding-inline: .5rem; }
   .room-session[data-expanded=false] .study-room-workspace { grid-template-columns: minmax(0, 1fr) clamp(14rem, 24vw, 21rem); }
-  .room-session[data-expanded=false] .study-room-workspace:has(> .study-room-chat[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .room-session[data-expanded=false] .study-room-workspace:not(:has(> .study-room-chat)) { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 767px) {
   .room-session { gap: .4rem; }
   .room-header-actions, .room-identity, .study-room-actions > div { gap: .35rem; }
   .room-view-tools { gap: .3rem; }
   .room-view-tools .study-exit { padding-inline: .5rem; }
+}
+
+/* Chat panel: animate in and out instead of popping in and out. */
+.study-room-chat[data-state=open] { animation: room-chat-in 180ms ease-out; }
+.study-room-chat[data-state=closing] {
+  animation: room-chat-out 180ms ease-in forwards;
+  pointer-events: none;
+}
+@keyframes room-chat-in {
+  from { opacity: 0; transform: translateY(.6rem) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes room-chat-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(.6rem) scale(.985); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-room-chat[data-state=open],
+  .study-room-chat[data-state=closing] { animation: none; }
 }

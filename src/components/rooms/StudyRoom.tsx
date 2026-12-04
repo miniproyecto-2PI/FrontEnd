@@ -109,6 +109,22 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const effectiveLayout = layout === 'auto' ? (people.length <= 2 ? 'focus' : 'mosaic') : layout
   const [sidePanel, setSidePanel] = useState<'chat' | 'people' | null>(null)
   const chatVisible = expanded ? sidePanel === 'chat' : desktop ? desktopChatOpen : mobileChatOpen
+  // Keep the chat mounted while it animates out, then remove it so the
+  // workspace can collapse back to its original layout.
+  const [chatMounted, setChatMounted] = useState(chatVisible)
+  const chatToggle = useRef<HTMLButtonElement>(null)
+  const workspacePanel = sidePanel ?? (chatMounted && !chatVisible ? 'chat' : 'none')
+
+  useEffect(() => {
+    if (chatVisible) {
+      setChatMounted(true)
+      return
+    }
+    if (!chatMounted) return
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const timer = window.setTimeout(() => setChatMounted(false), reduced ? 0 : 180)
+    return () => window.clearTimeout(timer)
+  }, [chatVisible, chatMounted])
 
   function closeMoreMenu() {
     if (!moreMenu.current?.open) return
@@ -117,6 +133,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   }
 
   function toggleChat() {
+    // Move focus out before the closing panel becomes inert.
+    if (chatVisible) chatToggle.current?.focus()
     if (expanded) setSidePanel(chatVisible ? null : 'chat')
     else if (desktop) setDesktopChatOpen(!chatVisible)
     else setMobileChatOpen(!chatVisible)
@@ -290,8 +308,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
           </div>}
         </div>
       </header>
-      <div className="study-room-workspace" data-panel={sidePanel ?? 'none'}>
-        <div className="study-room-people" id="room-people-panel" data-visible={!chatVisible}>
+      <div className="study-room-workspace" data-panel={workspacePanel}>
+        <div className="study-room-people" id="room-people-panel" data-visible={!chatMounted}>
           <section className="study-room-card study-participants" aria-labelledby="room-people-heading">
             <div className="room-view-tools"><h2 id="room-people-heading">Participantes {connected && <span className="study-chip">{realtime.participants.length}</span>}</h2></div>
             <p className="sr-only">Selecciona un recuadro para ver a esa persona en grande.</p>
@@ -316,10 +334,11 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             </ul>}
           </section>
         </div>
-        <div className="study-room-chat" id="room-chat-panel" hidden={!chatVisible}>
+        {chatMounted && <div className="study-room-chat" id="room-chat-panel"
+          data-state={chatVisible ? 'open' : 'closing'} aria-hidden={!chatVisible} inert={!chatVisible}>
           <RoomChat chat={chat} author={viewer} connected={connected} send={realtime.send} visible={chatVisible}
             onUnreadChange={setUnread} />
-        </div>
+        </div>}
         {expanded && sidePanel === 'people' && <aside className="room-roster study-room-card" aria-label="Lista de participantes">
           <h2>Participantes ({people.length})</h2>
           {people.map(person => <button key={person.uid} className="study-exit" onClick={() => focusPerson(person.uid)}>
@@ -337,7 +356,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             <MediaIcon kind={kind} off={!enabled}/>
           </button>
         })}
-        <button type="button" className="study-exit room-chat-toggle" aria-controls="room-chat-panel" aria-pressed={chatVisible}
+        <button ref={chatToggle} type="button" className="study-exit room-chat-toggle" aria-controls="room-chat-panel" aria-pressed={chatVisible}
           aria-label={unread > 0 ? `Chat, ${unread} ${unread === 1 ? 'mensaje sin leer' : 'mensajes sin leer'}` : 'Chat'}
           onClick={toggleChat}>
           {chatIcon}<span>Chat</span>
