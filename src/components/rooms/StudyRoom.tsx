@@ -235,15 +235,17 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
       </Alert>}
       <div className="room-layout">
       <aside aria-label="Información y acciones de la sala" className="study-room-card study-room-info">
-        <h1 ref={heading} tabIndex={-1}>{room.name}</h1>
-        <div id="room-info-details">
-          <div className="study-room-badges flex flex-wrap items-center gap-2">
+        <div className="room-identity">
+          <h1 ref={heading} tabIndex={-1}>{room.name}</h1>
+          <div className="study-room-badges">
             {owner ? <HostBadge /> : <span className="study-chip">Participante</span>}
             <span role="status" className="study-chip" data-connected={connected}>{connectionLabel}</span>
           </div>
+        </div>
+        <div id="room-info-details">
           <div className="study-room-code">
-            <p>ID de la sala: <code>{room.id}</code></p>
-            <CopyRoomIdButton roomId={room.id} roomName={room.name} />
+            <p>ID de la sala</p>
+            <CopyRoomIdButton roomId={room.id} roomName={room.name} showId />
           </div>
           {!permissionOpen && (!local.stream || local.message) && <Button variant="outline" disabled={local.pending}
             onClick={() => setPermissionOpen(true)}>Configurar dispositivos</Button>}
