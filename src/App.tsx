@@ -60,15 +60,16 @@ function SalasLanding() {
 
 function App() {
   const location = useLocation()
+  const isRoomRoute = /^\/salas\/(?!(?:nueva|unirse)\/?$)[^/]+\/?$/i.test(location.pathname)
 
   useEffect(() => {
     // El interior de una sala pone su propio título con el nombre de la sala (RoomPage)
-    if (/^\/salas\/(?!nueva$|unirse$)[^/]+$/.test(location.pathname)) return
+    if (isRoomRoute) return
     const pageTitle =
       ROUTE_TITLES[location.pathname] ??
       (location.pathname.startsWith('/salas/') ? 'Sala' : 'Página no encontrada')
     document.title = `${pageTitle} | Estudiemos`
-  }, [location.pathname])
+  }, [isRoomRoute, location.pathname])
 
   return (
     <AuthProvider>
@@ -76,7 +77,7 @@ function App() {
         <a className="skip-link" href="#main-content">
           Saltar al contenido
         </a>
-        <Header />
+        {!isRoomRoute && <Header />}
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/base-tecnica" element={<BaseTechnicalPage />} />

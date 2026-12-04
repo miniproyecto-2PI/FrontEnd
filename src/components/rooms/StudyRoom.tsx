@@ -8,7 +8,7 @@ import type { Room, Participant } from '../../services/roomService'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { ParticipantTile } from './ParticipantTile'
+import { MediaIcon, ParticipantTile } from './ParticipantTile'
 import { useLocalMedia } from '../../hooks/useLocalMedia'
 import { mediaOff } from '../../services/roomMedia'
 import { CopyRoomIdButton } from './CopyRoomIdButton'
@@ -233,31 +233,30 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
         action={<Button variant="outline" onClick={realtime.retry}>Reintentar</Button>}>
         {realtime.failure || 'El servicio en tiempo real no está disponible. Inténtalo de nuevo.'}
       </Alert>}
-      <div className="room-layout">
-      <aside aria-label="Información y acciones de la sala" className="study-room-card study-room-info">
+      {local.message && <Alert title="Revisa tus dispositivos">{local.message} Puedes seguir usando el chat.</Alert>}
+      <header className="room-stage-bar">
         <div className="room-identity">
           <h1 ref={heading} tabIndex={-1}>{room.name}</h1>
           <div className="study-room-badges">
             {owner ? <HostBadge /> : <span className="study-chip">Participante</span>}
-            <span role="status" className="study-chip" data-connected={connected}>{connectionLabel}</span>
+            <span role="status" className="study-chip" data-connected={connected}>
+              {expanded && connected ? `En vivo (${people.length})` : connectionLabel}
+            </span>
           </div>
         </div>
-        <div id="room-info-details">
-          <div className="study-room-code">
-            <p>ID de la sala</p>
-            <CopyRoomIdButton roomId={room.id} roomName={room.name} showId />
-          </div>
-          {!permissionOpen && (!local.stream || local.message) && <Button variant="outline" disabled={local.pending}
+        <div className="room-header-actions">
+          <CopyRoomIdButton roomId={room.id} roomName={room.name} showId />
+          {!expanded && !permissionOpen && (!local.stream || local.message) && <Button variant="outline" disabled={local.pending}
             onClick={() => setPermissionOpen(true)}>Configurar dispositivos</Button>}
-          <div className="study-room-actions">
+          {!expanded && <div className="study-room-actions">
             {owner && !joining && <RoomManagementButtons room={room} onAction={(next, trigger) => {
               actionTrigger.current = trigger
               setAction(next)
             }} />}
-          </div>
+          </div>}
+          {expanded && <button ref={collapseButton} type="button" className="study-exit" onClick={toggleExpanded}>Salir de pantalla completa</button>}
         </div>
-        {exit}
-      </aside>
+      </header>
       <div className="study-room-tabs" role="tablist" aria-label="Zonas de la sala"
         onKeyDown={(event) => {
           const keyboardTab = { ArrowLeft: tab === 'chat' ? 'participants' : 'chat',
@@ -275,13 +274,6 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
           aria-selected={tab === 'participants'} tabIndex={tab === 'participants' ? 0 : -1}
           onClick={() => setTab('participants')}>Participantes{connected ? ` (${realtime.participants.length})` : ''}</button>
       </div>
-      {expanded && <header className="room-stage-bar">
-        <span className="study-chip" data-connected={connected}>{connected ? 'En vivo' : connectionLabel} ({people.length})</span>
-        <h1>{room.name}</h1>
-        <span>ID: <code>{room.id}</code></span>
-        <CopyRoomIdButton roomId={room.id} roomName={room.name}/>
-        <button ref={collapseButton} className="study-exit" onClick={toggleExpanded}>Salir de pantalla completa</button>
-      </header>}
       <div className="study-room-workspace" data-panel={sidePanel ?? 'none'}>
         <div className="study-room-people" id="room-people-panel" data-visible={tab === 'participants'}
           role={desktop ? undefined : 'tabpanel'} aria-labelledby={desktop ? undefined : 'room-people-tab'}>
@@ -301,7 +293,6 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
               </div>
             </div>}
             {!joining && !connected && <p className="text-sm text-[#424753]">La lista se actualizará cuando vuelva la conexión.</p>}
-            {local.message && <Alert title="Revisa tus dispositivos">{local.message} Puedes seguir usando el chat.</Alert>}
             {!joining && <ul aria-label="Participantes en la sala" className="av-grid" data-layout={layout}>
               {people.map(person => {
                 const own = person.uid === viewer.uid
@@ -310,7 +301,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
                 return <ParticipantTile key={person.uid} person={person} own={own} host={person.uid === room.ownerId}
                   focused={layout === 'focus' && person.uid === focusedUid} onFocusPerson={() => focusPerson(person.uid)}
                   stream={own ? local.stream : peer?.stream} media={own ? local.state : peer?.media ?? mediaOff}
-                  status={peer?.status} pending={local.pending} toggle={local.toggle}/>
+                  status={peer?.status}/>
               })}
             </ul>}
           </section>
@@ -326,14 +317,24 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
           </button>)}
         </aside>}
       </div>
-      </div>
-      {expanded && <nav className="room-stage-controls" aria-label="Controles de la sala">
-        <button className="study-exit" aria-controls="room-chat-panel" aria-pressed={sidePanel === 'chat'}
-          onClick={() => setSidePanel(sidePanel === 'chat' ? null : 'chat')}>Chat</button>
-        <button className="study-exit" aria-pressed={sidePanel === 'people'}
-          onClick={() => setSidePanel(sidePanel === 'people' ? null : 'people')}>Participantes ({people.length})</button>
+      <nav className="room-stage-controls" aria-label="Controles de la sala">
+        {(['audio', 'video'] as const).map(kind => {
+          const enabled = kind === 'audio' ? local.state.micEnabled : local.state.cameraEnabled
+          const device = kind === 'audio' ? 'Micrófono' : 'Cámara'
+          return <button key={kind} type="button" className="study-exit room-media-toggle" aria-label={device}
+            aria-pressed={enabled} title={`${enabled ? 'Desactivar' : 'Activar'} ${device.toLowerCase()}`}
+            disabled={local.pending} onClick={() => local.toggle(kind)}>
+            <MediaIcon kind={kind} off={!enabled}/>
+          </button>
+        })}
+        {expanded && <>
+          <button type="button" className="study-exit" aria-controls="room-chat-panel" aria-pressed={sidePanel === 'chat'}
+            onClick={() => setSidePanel(sidePanel === 'chat' ? null : 'chat')}>Chat</button>
+          <button type="button" className="study-exit" aria-pressed={sidePanel === 'people'}
+            onClick={() => setSidePanel(sidePanel === 'people' ? null : 'people')}>Participantes ({people.length})</button>
+        </>}
         {exit}
-      </nav>}
+      </nav>
       {owner && action && <ManageRoomDialog action={action} returnFocusRef={actionTrigger.current?.isConnected ? actionTrigger : heading}
         onClose={() => setAction(undefined)} onSaved={(updated) => { setRoom(updated); setNotice('Sala actualizada') }}
         onDeleteStart={() => { ownDeletion.current = true }}

@@ -19,11 +19,9 @@
 .av-controls:has(.av-volume[open]) { z-index: 4; }
 .av-control { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: none; background: white; color: #1f4e79; border: 1px solid #c2c6d5; border-radius: .5rem; }
 .av-control[data-active=true] { background: #0059c6; color: white; }
-.av-control:is(button, summary), .av-volume-panel, .av-playback { pointer-events: auto; }
-.av-control:is(button, summary) { cursor: pointer; }
-.av-control:disabled { cursor: wait; opacity: .65; }
+.av-volume summary, .av-volume-panel, .av-playback { pointer-events: auto; }
 .av-device-status { flex-shrink: 1; min-width: 1.5rem; }
-.av-volume summary { list-style: none; }
+.av-volume summary { list-style: none; cursor: pointer; }
 .av-volume summary::-webkit-details-marker { display: none; }
 .av-volume-panel, .av-playback { position: absolute; top: calc(100% + .2rem); right: 0; width: min(8.75rem, 100%); padding: .6rem; background: white; border: 1px solid #c2c6d5; border-radius: .6rem; box-shadow: 0 4px 16px #001e2d22; font-size: .85rem; overflow-wrap: anywhere; }
 .av-volume-panel { display: grid; gap: .4rem; }
