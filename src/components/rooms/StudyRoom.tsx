@@ -16,6 +16,7 @@ import { CopyRoomIdButton } from './CopyRoomIdButton'
 import { ManageRoomDialog, RoomManagementButtons } from './ManageRoomDialog'
 import type { ManageRoomAction } from './ManageRoomDialog'
 import { RoomChat } from './RoomChat'
+import { RoomCreatedNotice } from './RoomCreatedNotice'
 
 const desktopQuery = '(min-width: 768px)'
 
@@ -34,9 +35,11 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const navigate = useNavigate()
   const [room, setRoom] = useState(initialRoom)
   const [action, setAction] = useState<ManageRoomAction>()
-  const [notice, setNotice] = useState(justCreated ? '¡Tu sala está lista para estudiar!' : '')
+  const [showCreatedNotice, setShowCreatedNotice] = useState(justCreated)
+  const [showRenameNotice, setShowRenameNotice] = useState(false)
   const [removed, setRemoved] = useState(false)
   const [tab, setTab] = useState<'chat' | 'participants'>('participants')
+  const [desktopChatOpen, setDesktopChatOpen] = useState(true)
   const heading = useRef<HTMLHeadingElement>(null)
   const actionTrigger = useRef<HTMLElement>(null)
   const chatTab = useRef<HTMLButtonElement>(null)
@@ -66,7 +69,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     onRename: (name) => {
       if (name !== room.name) {
         setRoom((current) => ({ ...current, name }))
-        setNotice('Sala actualizada')
+        setShowRenameNotice(true)
       }
     },
     onDelete: (duringJoin) => {
@@ -91,6 +94,13 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const [expanded, setExpanded] = useState(false)
   const [layout, setLayout] = useState<'focus' | 'mosaic'>('focus')
   const [sidePanel, setSidePanel] = useState<'chat' | 'people' | null>(null)
+  const chatVisible = expanded ? sidePanel === 'chat' : desktop ? desktopChatOpen : tab === 'chat'
+
+  function toggleChat() {
+    if (expanded) setSidePanel(chatVisible ? null : 'chat')
+    else if (desktop) setDesktopChatOpen(!chatVisible)
+    else setTab(chatVisible ? 'participants' : 'chat')
+  }
 
   function closeExpanded() {
     setExpanded(false)
@@ -155,6 +165,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     if (local.pending) stop()
     setTab('chat')
     if (expanded) setSidePanel('chat')
+    else if (desktop) setDesktopChatOpen(true)
   }
 
   useEffect(() => { heading.current?.focus() }, [])
@@ -222,8 +233,10 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
           <Button variant="outline" onClick={continueWithChat}>Continuar con el chat</Button>
         </div>
       </Dialog>
-      {notice && <Alert variant="success" title={notice} onDismiss={() => setNotice('')}>
-        {notice === 'Sala actualizada' ? `Ahora se llama «${room.name}».` : 'Comparte el ID con tu grupo para que se unan.'}
+      {owner && showCreatedNotice && !permissionOpen && !removed && <RoomCreatedNotice roomId={room.id}
+        onDismiss={() => { setShowCreatedNotice(false); heading.current?.focus() }} />}
+      {showRenameNotice && <Alert variant="success" title="Sala actualizada" onDismiss={() => setShowRenameNotice(false)}>
+        Ahora se llama «{room.name}».
       </Alert>}
       {realtime.connection === 'reconnecting' && <Alert variant="warning" role="alert" className="flex-wrap items-center font-semibold"
         action={<Button variant="outline" size="sm" onClick={realtime.retry}>Reintentar ahora</Button>}>
@@ -307,9 +320,9 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             </ul>}
           </section>
         </div>
-        <div className="study-room-chat" id="room-chat-panel" data-visible={tab === 'chat'}
+        <div className="study-room-chat" id="room-chat-panel" hidden={!chatVisible}
           role={desktop ? undefined : 'tabpanel'} aria-labelledby={desktop ? undefined : 'room-chat-tab'}>
-          <RoomChat chat={chat} author={viewer} connected={connected} send={realtime.send} visible={expanded ? sidePanel === 'chat' : desktop || tab === 'chat'} />
+          <RoomChat chat={chat} author={viewer} connected={connected} send={realtime.send} visible={chatVisible} />
         </div>
         {expanded && sidePanel === 'people' && <aside className="room-roster study-room-card" aria-label="Lista de participantes">
           <h2>Participantes ({people.length})</h2>
@@ -328,16 +341,14 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             <MediaIcon kind={kind} off={!enabled}/>
           </button>
         })}
-        {expanded && <>
-          <button type="button" className="study-exit" aria-controls="room-chat-panel" aria-pressed={sidePanel === 'chat'}
-            onClick={() => setSidePanel(sidePanel === 'chat' ? null : 'chat')}>Chat</button>
-          <button type="button" className="study-exit" aria-pressed={sidePanel === 'people'}
-            onClick={() => setSidePanel(sidePanel === 'people' ? null : 'people')}>Participantes ({people.length})</button>
-        </>}
+        <button type="button" className="study-exit" aria-controls="room-chat-panel" aria-pressed={chatVisible}
+          onClick={toggleChat}>Chat</button>
+        {expanded && <button type="button" className="study-exit" aria-pressed={sidePanel === 'people'}
+          onClick={() => setSidePanel(sidePanel === 'people' ? null : 'people')}>Participantes ({people.length})</button>}
         {exit}
       </nav>
       {owner && action && <ManageRoomDialog action={action} returnFocusRef={actionTrigger.current?.isConnected ? actionTrigger : heading}
-        onClose={() => setAction(undefined)} onSaved={(updated) => { setRoom(updated); setNotice('Sala actualizada') }}
+        onClose={() => setAction(undefined)} onSaved={(updated) => { setRoom(updated); setShowRenameNotice(true) }}
         onDeleteStart={() => { ownDeletion.current = true }}
         onDeleteFailure={() => { ownDeletion.current = false }}
         onDeleted={() => returnToPanel('Sala eliminada')} />}

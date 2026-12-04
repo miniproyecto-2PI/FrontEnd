@@ -228,6 +228,7 @@
   height: 100%;
   min-height: 0;
   resize: none;
+  scrollbar-width: none;
   border: 1px solid #72777f;
   border-radius: .5rem;
   padding: .5rem .75rem;
@@ -383,10 +384,10 @@
 .room-session .study-chat-form { padding: .65rem; gap: .35rem; }
 .room-roster { padding: 1rem; overflow: auto; }
 html:has(.room-session[data-expanded=true]), body:has(.room-session[data-expanded=true]) { overflow: hidden; }
-.room-session[data-expanded=true] :is(.study-chat-scroll, .study-participants, .room-roster, textarea) {
+.room-session[data-expanded=true] :is(.study-participants, .room-roster, textarea) {
   scrollbar-width: none;
 }
-.room-session[data-expanded=true] :is(.study-chat-scroll, .study-participants, .room-roster, textarea)::-webkit-scrollbar {
+.room-session[data-expanded=true] :is(.study-participants, .room-roster, textarea)::-webkit-scrollbar {
   display: none;
 }
 @media (max-height: 550px) {
@@ -416,10 +417,11 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
   flex: 1 1 0; min-height: 0; min-width: 0; grid-template-rows: minmax(0, 1fr); gap: .7rem;
 }
 .room-session :is(.study-room-chat, .study-room-people) { min-height: 0; min-width: 0; }
-.room-session[data-expanded=false] :is(.study-chat-scroll, .study-participants) { scrollbar-width: none; }
+.room-session[data-expanded=false] .study-participants { scrollbar-width: none; }
 @media (min-width: 768px) {
   #root > main:has(.room-session) { padding-inline: .5rem; }
   .room-session[data-expanded=false] .study-room-workspace { grid-template-columns: minmax(0, 1fr) clamp(14rem, 24vw, 21rem); }
+  .room-session[data-expanded=false] .study-room-workspace:has(> .study-room-chat[hidden]) { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 767px) {
   .room-session { gap: .4rem; }
