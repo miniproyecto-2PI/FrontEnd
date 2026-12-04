@@ -16,15 +16,19 @@ const chatIcon = <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke=
 const downIcon = <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
   <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m-6-6 6 6 6-6" />
 </svg>
+const closeIcon = <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+  <path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" />
+</svg>
 const time = new Intl.DateTimeFormat('es-CO', { hour: 'numeric', minute: '2-digit' })
 
-export function RoomChat({ chat, author, connected, send, visible, onUnreadChange }: {
+export function RoomChat({ chat, author, connected, send, visible, onUnreadChange, onClose }: {
   chat: ReturnType<typeof useRoomChat>
   author: Participant
   connected: boolean
   send: (text: string, clientMessageId: string) => Promise<string>
   visible: boolean
   onUnreadChange?: (count: number) => void
+  onClose?: () => void
 }) {
   const [text, setText] = useState('')
   const [newCount, setNewCount] = useState(0)
@@ -103,9 +107,14 @@ export function RoomChat({ chat, author, connected, send, visible, onUnreadChang
   }
 
   return (
-    <section aria-labelledby="chat-mobile-title" className="study-chat-card study-room-card overflow-hidden">
-      <h2 id="chat-title" className="hidden items-center gap-2 border-b border-[#C2C6D5] px-6 py-4 font-['Plus_Jakarta_Sans',sans-serif] text-lg font-semibold md:flex">{chatIcon} Chat de la sala</h2>
-      <span className="sr-only" id="chat-mobile-title">Chat de la sala</span>
+    <section aria-labelledby="chat-title" className="study-chat-card study-room-card overflow-hidden">
+      <div className="study-chat-header flex items-center justify-between gap-2 border-b border-[#C2C6D5] py-1 pl-4 pr-2 md:py-2 md:pl-6">
+        <h2 id="chat-title" className="flex items-center gap-2 font-['Plus_Jakarta_Sans',sans-serif] text-base font-semibold md:text-lg">{chatIcon} Chat de la sala</h2>
+        {onClose && <button type="button" onClick={onClose} aria-label="Cerrar chat" title="Cerrar chat"
+          className="grid size-11 shrink-0 place-items-center rounded-lg text-[#424753] hover:bg-[#EAF5FF] hover:text-[#001E2D]">
+          {closeIcon}
+        </button>}
+      </div>
       <div className="study-chat-history relative">
         <div ref={list} tabIndex={0} aria-label="Historial de mensajes" className="study-chat-scroll"
           onScroll={(event) => {

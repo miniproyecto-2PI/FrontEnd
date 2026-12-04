@@ -482,7 +482,11 @@ html:has(.room-session[data-expanded=true]), body:has(.room-session[data-expande
 @media (max-height: 550px) {
   .room-session[data-expanded=true] { gap: .25rem; padding: .25rem; }
   .room-session[data-expanded=true] :is(.room-stage-bar, .room-stage-controls, .study-chat-form) { padding: .25rem .5rem; }
-  .room-session[data-expanded=true] #chat-title { display: none; }
+  /* Keep the close button reachable; only drop the visible title. */
+  .room-session[data-expanded=true] .study-chat-header { padding-block: 0; justify-content: flex-end; }
+  .room-session[data-expanded=true] #chat-title {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
 }
 .room-roster h2 { font-weight: 700; }
 .room-roster button { display: block; margin-top: .5rem; width: 100%; text-align: left; }

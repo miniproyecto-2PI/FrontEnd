@@ -372,7 +372,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
         <div className="study-room-chat" id="room-chat-panel" hidden={!chatMounted}
           data-state={chatVisible ? 'open' : 'closing'} aria-hidden={!chatVisible} inert={!chatVisible}>
           <RoomChat chat={chat} author={viewer} connected={connected} send={realtime.send} visible={chatVisible}
-            onUnreadChange={setUnread} />
+            onUnreadChange={setUnread} onClose={toggleChat} />
         </div>
         {expanded && sidePanel === 'people' && <aside className="room-roster study-room-card" aria-label="Lista de participantes">
           <h2>Participantes ({people.length})</h2>
