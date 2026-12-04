@@ -29,6 +29,7 @@ async function copyText(text: string): Promise<boolean> {
 export interface CopyRoomIdButtonProps {
   roomId: string
   roomName: string
+  showId?: boolean
   className?: string
 }
 
@@ -36,7 +37,7 @@ export interface CopyRoomIdButtonProps {
  * "Copiar ID" (US-06): copia al portapapeles y confirma de forma visible ("ID copiado")
  * y por el anunciador central para lectores de pantalla.
  */
-export function CopyRoomIdButton({ roomId, roomName, className = '' }: CopyRoomIdButtonProps) {
+export function CopyRoomIdButton({ roomId, roomName, showId = false, className = '' }: CopyRoomIdButtonProps) {
   const announce = useAnnouncer()
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const timer = useRef<number | undefined>(undefined)
@@ -58,7 +59,7 @@ export function CopyRoomIdButton({ roomId, roomName, className = '' }: CopyRoomI
     <button
       type="button"
       onClick={() => void handleCopy()}
-      aria-label={`Copiar ID de la sala ${roomName}`}
+      aria-label={showId ? `Copiar ID ${roomId} de la sala ${roomName}` : `Copiar ID de la sala ${roomName}`}
       className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-semibold transition-colors ${
         state === 'copied'
           ? 'border-[#005044] bg-[#e8f5ef] text-[#005044]'
@@ -67,6 +68,7 @@ export function CopyRoomIdButton({ roomId, roomName, className = '' }: CopyRoomI
             : 'border-[#C2C6D5] bg-white text-[#1f4e79] hover:border-[#1f4e79] hover:bg-[#D6E3F2]'
       } ${className}`}
     >
+      {showId && <code>{roomId}</code>}
       {state === 'copied' ? (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.25} aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -77,7 +79,7 @@ export function CopyRoomIdButton({ roomId, roomName, className = '' }: CopyRoomI
           <path strokeLinecap="round" d="M5 15V5a1 1 0 011-1h10" />
         </svg>
       )}
-      <span>{state === 'copied' ? 'ID copiado' : state === 'failed' ? 'No se copió' : 'Copiar ID'}</span>
+      {(!showId || state === 'failed') && <span>{state === 'copied' ? 'ID copiado' : state === 'failed' ? 'No se copió' : 'Copiar ID'}</span>}
     </button>
   )
 }
