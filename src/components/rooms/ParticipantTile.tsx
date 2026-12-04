@@ -1,8 +1,10 @@
 import './ParticipantTile.css'
 import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { useSpeakingIndicator } from '../../hooks/useSpeakingIndicator'
 import type { Participant } from '../../services/roomService'
 import type { MediaState, RemotePeer } from '../../services/roomMedia'
+import { fitForRatio } from '../../utils/gridLayout'
 import { UserAvatar } from '../ui/UserAvatar'
 import { HostBadge } from './RoomCard'
 
@@ -15,13 +17,20 @@ export function MediaIcon({ kind, off = false }: { kind: Device | 'volume'; off?
     {off && <path d="m3 3 18 18"/>}
   </svg>
 }
-export function ParticipantTile({ person, own, host, stream, media, status, focused, onFocusPerson }: {
+export function ParticipantTile({ person, own, host, stream, media, status, focused, onFocusPerson, onAspectRatio, style }: {
   person: Participant; own: boolean; host: boolean; stream?: MediaStream | null; media: MediaState
   focused: boolean; onFocusPerson: () => void
   status?: RemotePeer['status']
+  /** Informa la proporción real del feed para acercar el recuadro a ella. */
+  onAspectRatio?: (ratio: number) => void
+  /** Posición calculada por la grilla (columnas/filas exactas). */
+  style?: CSSProperties
 }) {
   const video = useRef<HTMLVideoElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
   const [orientation, setOrientation] = useState<'portrait' | 'landscape' | 'square'>('landscape')
+  const [videoRatio, setVideoRatio] = useState(0)
+  const [frameRatio, setFrameRatio] = useState(0)
   const [volume, setVolume] = useState(100)
   const [muted, setMuted] = useState(false)
   const [blocked, setBlocked] = useState(false)
@@ -124,8 +133,28 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
     const el = video.current
     if (!el?.videoWidth || !el.videoHeight) return
     const ratio = el.videoWidth / el.videoHeight
+    setVideoRatio(ratio)
     setOrientation(ratio < 0.9 ? 'portrait' : ratio > 1.1 ? 'landscape' : 'square')
+    onAspectRatio?.(ratio)
   }
+  // Measure the rendered tile so `cover` is only used when the box and the
+  // feed are close; otherwise the video is letterboxed instead of cropped.
+  useEffect(() => {
+    const el = frame.current
+    if (!el) return
+    function measure() {
+      if (!el) return
+      const width = el.clientWidth
+      const height = el.clientHeight
+      if (width > 0 && height > 0) setFrameRatio(width / height)
+    }
+    measure()
+    if (typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const fit = media.screenEnabled ? 'contain' : frameRatio && videoRatio ? fitForRatio(frameRatio, videoRatio) : 'cover'
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
     setUnavailable(false)
@@ -142,9 +171,9 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
     el.muted = own || muted
     void el.play().then(() => setBlocked(false)).catch(() => setBlocked(true))
   }
-  return <li data-focused={focused}><article className="av-tile" data-speaking={speaking}
-    data-orientation={orientation} data-fit={media.screenEnabled ? 'contain' : 'cover'} aria-label={label}>
-    <div className="av-frame">
+  return <li data-focused={focused} style={style}><article className="av-tile" data-speaking={speaking}
+    data-orientation={orientation} data-fit={fit} aria-label={label}>
+    <div ref={frame} className="av-frame">
       <video ref={video} autoPlay playsInline muted={own || muted || silent} aria-hidden="true"
         data-mirror={own && !media.screenEnabled} onLoadedMetadata={measureFrame} onResize={measureFrame}
         style={{ opacity: showVideo ? 1 : 0 }} />

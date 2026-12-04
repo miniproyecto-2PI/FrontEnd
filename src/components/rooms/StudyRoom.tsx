@@ -1,8 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useRoomChat } from '../../hooks/useRoomChat'
 import { useRoomRealtime } from '../../hooks/useRoomRealtime'
+import { useElementSize } from '../../hooks/useElementSize'
+import { computeGridLayout } from '../../utils/gridLayout'
+import type { GridOrientation } from '../../utils/gridLayout'
 import { ApiError } from '../../services/apiErrors'
 import { getRoom } from '../../services/roomService'
 import type { Room, Participant } from '../../services/roomService'
@@ -60,6 +63,20 @@ const layoutOptions = [
   ['mosaic', 'Mosaico'],
   ['portrait', 'Retrato'],
 ] as const
+
+/**
+ * El modo automático mira la orientación del contenedor y la cantidad de
+ * personas, no solo la cantidad. En vertical dos personas se apilan; en
+ * horizontal van lado a lado.
+ */
+function autoLayout(orientation: GridOrientation, count: number): 'focus' | 'mosaic' | 'portrait' {
+  if (count <= 1) return 'focus'
+  if (orientation === 'landscape') return 'mosaic'
+  if (count === 2) return 'mosaic'
+  if (count === 3) return 'focus'
+  if (count === 4) return 'mosaic'
+  return 'portrait'
+}
 
 /** Aviso temporal: se muestra mientras el estado siga activo y se oculta solo. */
 function useTransientFlag(active: boolean, delay: number): [boolean, () => void] {
@@ -144,10 +161,38 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const people = realtime.participants.some(p => p.uid === viewer.uid)
     ? realtime.participants : [viewer, ...realtime.participants]
   const roomView = useRef<HTMLDivElement>(null)
+  const gridArea = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [layout, setLayout] = useState<'auto' | 'focus' | 'mosaic' | 'portrait'>('auto')
-  // Con dos personas el formato automático es 50/50: nadie queda en una tira vertical.
-  const effectiveLayout = layout === 'auto' ? (people.length <= 1 ? 'focus' : 'mosaic') : layout
+  const [ratios, setRatios] = useState<Record<string, number>>({})
+  const gridSize = useElementSize(gridArea)
+  const gridOrientation: GridOrientation = gridSize.width === 0
+    ? (desktop ? 'landscape' : 'portrait')
+    : gridSize.height >= gridSize.width ? 'portrait' : 'landscape'
+  // El modo automático depende de la orientación real del contenedor.
+  const effectiveLayout = layout === 'auto' ? autoLayout(gridOrientation, people.length) : layout
+  const nativeRatio = useMemo(() => {
+    const known = people.map(person => ratios[person.uid]).filter(ratio => Number.isFinite(ratio) && ratio > 0)
+    return known.length ? known.reduce((sum, ratio) => sum + ratio, 0) / known.length : undefined
+  }, [people, ratios])
+  const grid = useMemo(() => {
+    if (effectiveLayout === 'focus' || gridSize.width <= 0 || gridSize.height <= 0) return null
+    const portraitMode = effectiveLayout === 'portrait'
+    return computeGridLayout({
+      width: gridSize.width,
+      height: gridSize.height,
+      count: people.length,
+      gap: 8,
+      ratios: portraitMode
+        ? (people.length >= 5 ? [3 / 4, 4 / 5, 1] : [3 / 4, 4 / 5])
+        : gridOrientation === 'portrait' ? [3 / 4, 4 / 5, 1] : [16 / 9, 4 / 3],
+      nativeRatio,
+      maxColumns: portraitMode ? (people.length <= 2 ? 1 : 2) : people.length,
+      minTileWidth: portraitMode ? 140 : 0,
+      maxTileWidth: portraitMode ? 420 : 0,
+      allowOverflow: portraitMode,
+    })
+  }, [effectiveLayout, gridSize.width, gridSize.height, people.length, gridOrientation, nativeRatio])
   const [sidePanel, setSidePanel] = useState<'chat' | 'people' | null>(null)
   const chatVisible = expanded ? sidePanel === 'chat' : desktop ? desktopChatOpen : mobileChatOpen
   // Keep the chat mounted while it animates out, then remove it so the
@@ -241,6 +286,40 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     setLayout('focus')
     setSidePanel(null)
   }
+
+  // La grilla usa columnas/filas exactas y centra la última fila incompleta.
+  const gridStyle: CSSProperties | undefined = grid && grid.tileWidth > 0 ? {
+    gridTemplateColumns: `repeat(${grid.columns}, ${grid.tileWidth}px)`,
+    gridTemplateRows: `repeat(${grid.rows}, ${grid.tileHeight}px)`,
+    justifyContent: 'center',
+    alignContent: grid.overflow ? 'start' : 'center',
+    gap: `${grid.gap}px`,
+    overflowX: grid.gridWidth > gridSize.width + 0.5 ? 'auto' : 'visible',
+    overflowY: grid.overflow ? 'auto' : 'visible',
+  } : undefined
+  function placement(index: number): CSSProperties {
+    if (!grid) return {}
+    const row = Math.floor(index / grid.columns)
+    const inRow = row === grid.rows - 1 ? people.length - row * grid.columns : grid.columns
+    const start = 1 + Math.floor((grid.columns - inRow) / 2) + (index % grid.columns)
+    return { gridColumn: `${start} / span 1`, gridRow: `${row + 1}` }
+  }
+  function rememberRatio(uid: string, ratio: number) {
+    setRatios(current => (Math.abs((current[uid] ?? 0) - ratio) < 0.01 ? current : { ...current, [uid]: ratio }))
+  }
+  function tile(person: Participant, isFocused: boolean, style?: CSSProperties) {
+    const own = person.uid === viewer.uid
+    const peers = realtime.remotePeers.filter(peer => peer.uid === person.uid)
+    const peer = peers.find(item => item.media.cameraEnabled || item.media.screenEnabled)
+      ?? peers.find(item => item.media.micEnabled) ?? peers[0]
+    return <ParticipantTile key={person.uid} person={person} own={own} host={person.uid === room.ownerId}
+      focused={isFocused} onFocusPerson={() => focusPerson(person.uid)} style={style}
+      onAspectRatio={ratio => rememberRatio(person.uid, ratio)}
+      stream={own ? local.stream : peer?.stream} media={own ? local.state : peer?.media ?? mediaOff}
+      status={peer?.status}/>
+  }
+  const focusedPerson = people.find(person => person.uid === focusedUid) ?? people[0]
+  const secondaryPeople = people.filter(person => person.uid !== focusedPerson?.uid)
 
   function continueWithChat() {
     rememberMediaPrompt()
@@ -447,25 +526,30 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
                 action={<CopyRoomIdButton roomId={room.id} roomName={room.name} />} onDismiss={() => setAloneDismissed(true)}>
                 Comparte el ID <strong className="font-mono tracking-wider">{room.id}</strong> para que tu grupo se una.
               </Alert>}
-            {joining && <div role="status">
-              <span className="sr-only">Cargando participantes…</span>
-              <div className="study-people-list" aria-hidden="true">
-                {[0, 1].map((item) => <div key={item} className="study-person-skeleton rounded-xl bg-[#dbe7f0] motion-safe:animate-pulse" />)}
-              </div>
-            </div>}
-            {!joining && !connected && <p className="text-sm text-[#424753]">La lista se actualizará cuando vuelva la conexión.</p>}
-            {!joining && <ul aria-label="Participantes en la sala" className="av-grid" data-layout={effectiveLayout}
-              style={{ '--room-secondary-rows': Math.max(1, people.length - 1) } as CSSProperties}>
-              {people.map(person => {
-                const own = person.uid === viewer.uid
-                const peers = realtime.remotePeers.filter(p => p.uid === person.uid)
-                const peer = peers.find(p => p.media.cameraEnabled || p.media.screenEnabled) ?? peers.find(p => p.media.micEnabled) ?? peers[0]
-                return <ParticipantTile key={person.uid} person={person} own={own} host={person.uid === room.ownerId}
-                  focused={effectiveLayout === 'focus' && person.uid === focusedUid} onFocusPerson={() => focusPerson(person.uid)}
-                  stream={own ? local.stream : peer?.stream} media={own ? local.state : peer?.media ?? mediaOff}
-                  status={peer?.status}/>
-              })}
-            </ul>}
+            <div className="room-grid-area" ref={gridArea}>
+              {joining && <div role="status">
+                <span className="sr-only">Cargando participantes…</span>
+                <div className="study-people-list" aria-hidden="true">
+                  {[0, 1].map((item) => <div key={item} className="study-person-skeleton rounded-xl bg-[#dbe7f0] motion-safe:animate-pulse" />)}
+                </div>
+              </div>}
+              {!joining && !connected && <p className="text-sm text-[#424753]">La lista se actualizará cuando vuelva la conexión.</p>}
+              {!joining && (effectiveLayout === 'focus' ? (
+                <div className="av-focus" data-orientation={gridOrientation}>
+                  {focusedPerson && <ul className="av-focus-main" aria-label="Participante principal">
+                    {tile(focusedPerson, true)}
+                  </ul>}
+                  {secondaryPeople.length > 0 && <ul className="av-focus-strip" aria-label="Otros participantes">
+                    {secondaryPeople.map(person => tile(person, false))}
+                  </ul>}
+                </div>
+              ) : (
+                <ul aria-label="Participantes en la sala" className="av-grid" data-layout={effectiveLayout}
+                  data-orientation={gridOrientation} style={gridStyle}>
+                  {people.map((person, index) => tile(person, false, placement(index)))}
+                </ul>
+              ))}
+            </div>
           </section>
         </div>
         <div className="study-room-chat" id="room-chat-panel" hidden={!chatMounted}

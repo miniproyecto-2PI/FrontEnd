@@ -164,6 +164,10 @@ En el primer paso del registro manual puedes elegir uno de seis avatares ilustra
 
 Las pantallas señaladas como base son parte del mapa de navegación; sus flujos funcionales se desarrollan en los sprints correspondientes.
 
+### 🎥 Modos de video de la sala
+
+La grilla de participantes se adapta a la orientación y a la cantidad de personas sin estirar ni recortar en exceso los rostros. Consulta la tabla de modos y el algoritmo en [`docs/modos-video.md`](docs/modos-video.md).
+
 ---
 
 ## 🔌 Integración con el Backend

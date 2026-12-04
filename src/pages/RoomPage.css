@@ -343,36 +343,54 @@
 .room-stage-controls [aria-pressed=true] { color: white; background: #1f4e79; }
 .room-stage-controls [aria-pressed=true]:hover { background: #163a5c; }
 .room-session :is(.room-view-tools, .room-stage-controls, .room-stage-bar) :focus-visible { outline: 3px solid #0059c6; outline-offset: 2px; }
-.av-grid[data-layout=mosaic] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
-.av-grid[data-layout=mosaic] .av-frame { height: auto; aspect-ratio: 16 / 10; }
-/* Dynamic mosaic: narrower cells when the feeds are vertical. */
-.room-session .av-grid[data-layout=mosaic]:has(> li > .av-tile[data-orientation=portrait]) {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+/* La grilla se calcula en JS: aquí solo se centra y se evita el estiramiento. */
+.room-grid-area {
+  display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0;
+  gap: .5rem;
 }
-/* Con exactamente dos personas, ambas mitades iguales (50/50). */
-.room-session .av-grid[data-layout=mosaic]:has(> li:nth-child(2):last-child) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.room-grid-area > :is(.av-grid, .av-focus) { flex: 1 1 0; min-height: 0; min-width: 0; }
+.room-session .av-grid { align-items: stretch; }
+.room-session .av-grid > li { display: flex; min-height: 0; min-width: 0; }
+.room-session .av-grid .av-tile { flex: 1; height: 100%; }
+.room-session .av-grid .av-frame { height: auto; min-height: 0; aspect-ratio: auto; flex: 1; }
+
+/* Foco horizontal: principal a la izquierda y tira vertical a la derecha. */
+.room-session .av-focus { display: flex; gap: .5rem; }
+.room-session .av-focus-main { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; justify-content: center; align-items: center; }
+.room-session .av-focus-main > li { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
+.room-session .av-focus-main > li > .av-tile { flex: 1; min-width: 0; min-height: 0; }
+.room-session .av-focus[data-orientation=landscape] .av-focus-main > li {
+  flex: 0 1 auto; width: 100%; height: auto; max-width: 100%; max-height: 100%;
+  aspect-ratio: 16 / 9; margin-inline: auto;
 }
-/* Portrait tiles: vertical mosaic for phone cameras. */
-.room-session .av-grid[data-layout=portrait] {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 13rem));
-  grid-auto-rows: auto;
-  justify-content: center;
-  align-content: center;
-  overflow: auto;
+.room-session .av-focus-strip {
+  display: flex; flex: 0 0 clamp(7rem, 22%, 13rem); flex-direction: column;
+  gap: .5rem; min-height: 0; overflow-y: auto; scrollbar-width: thin;
 }
-.room-session .av-grid[data-layout=portrait] > li { align-self: start; }
-.room-session .av-grid[data-layout=portrait] .av-tile { height: auto; }
-.room-session .av-grid[data-layout=portrait] .av-frame {
-  flex: none;
-  height: auto;
-  aspect-ratio: 3 / 4;
-  max-height: min(70dvh, 32rem);
+.room-session .av-focus-strip > li { display: flex; flex: 0 0 auto; min-height: 0; aspect-ratio: 4 / 3; }
+.room-session .av-focus-strip .av-tile { flex: 1; height: 100%; min-width: 0; }
+.room-session .av-focus-strip .av-frame { height: auto; min-height: 0; aspect-ratio: auto; flex: 1; }
+
+/* Foco vertical: principal arriba con proporción controlada y miniaturas abajo. */
+.room-session .av-focus[data-orientation=portrait] { flex-direction: column; }
+.room-session .av-focus[data-orientation=portrait] .av-focus-main { flex: 1 1 0; justify-content: center; }
+.room-session .av-focus[data-orientation=portrait] .av-focus-main > li {
+  flex: 0 1 auto; width: 100%; height: auto; max-width: 100%; max-height: 100%;
+  aspect-ratio: 3 / 4; margin-inline: auto;
+}
+.room-session .av-focus[data-orientation=portrait] .av-focus-strip {
+  flex: 0 0 auto; flex-direction: row; gap: .4rem;
+  overflow-x: auto; overflow-y: hidden; padding-bottom: .15rem;
+}
+.room-session .av-focus[data-orientation=portrait] .av-focus-strip > li {
+  flex: 0 0 clamp(4.5rem, 22vw, 7rem); height: clamp(4.5rem, 22vw, 7rem); aspect-ratio: auto;
 }
 
 .room-session[data-expanded=true] {
   position: fixed; inset: 0; z-index: 60; width: 100%; height: 100dvh;
   box-sizing: border-box; padding: clamp(.4rem, 1.5vw, 1rem); overflow: hidden; overscroll-behavior: contain;
+  padding-left: max(clamp(.4rem, 1.5vw, 1rem), env(safe-area-inset-left));
+  padding-right: max(clamp(.4rem, 1.5vw, 1rem), env(safe-area-inset-right));
   background: #f5faff; color: #001e2d;
 }
 .room-stage-bar, .room-stage-controls {
@@ -469,23 +487,6 @@
 .room-session .av-grid {
   flex: 1 1 0; min-height: 0; align-items: stretch; gap: .5rem; grid-auto-rows: minmax(0, 1fr);
 }
-.room-session .av-grid[data-layout=focus] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: repeat(var(--room-secondary-rows), minmax(0, 1fr));
-}
-.room-session .av-grid[data-layout=focus]:has(> [data-focused=false]) {
-  grid-template-columns: minmax(0, 1fr) clamp(7.25rem, 25%, 15rem);
-}
-/* Keep the side strip vertical when the secondary feeds are portrait. */
-.room-session .av-grid[data-layout=focus]:has(> [data-focused=false] .av-tile[data-orientation=portrait]) {
-  grid-template-columns: minmax(0, 1fr) clamp(6.5rem, 18%, 11rem);
-}
-.av-grid[data-layout=focus] > [data-focused=true] {
-  grid-column: 1;
-  grid-row: 1 / -1;
-  order: -1;
-}
-.av-grid[data-layout=focus] > [data-focused=false] { grid-column: 2; }
 .room-session .av-tile { height: 100%; display: flex; flex-direction: column; }
 .room-session .av-frame { height: auto; min-height: 0; aspect-ratio: auto; flex: 1; }
 .room-session[data-expanded=true] .study-room-chat { display: none; }
@@ -523,14 +524,14 @@ html:has(.room-session[data-expanded=true]), body:has(.room-session[data-expande
 }
 
 /* Size the active room to the viewport, including its own toolbar. */
-#root:has(.room-session) { height: 100dvh; }
+#root:has(.room-session) { height: 100dvh; min-height: 100svh; }
 #root:has(.room-session) > .site-footer { display: none; }
 #root > main:has(.room-session) { flex: 1 1 0; min-height: 0; padding: clamp(.4rem, 1.4vw, 1.25rem); }
 main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; margin-inline: auto; }
 .room-session[data-expanded=false] { min-height: 0; height: 100%; }
 .room-session .av-grid > li { min-height: 0; min-width: 0; }
 .room-session .av-grid .av-frame { min-width: 0; min-height: 0; aspect-ratio: auto; }
-.av-grid[data-layout=focus] > [data-focused=false] ~ [data-focused=false] .av-volume-panel { top: auto; bottom: calc(100% + .2rem); }
+.av-focus-strip .av-volume-panel { top: auto; bottom: calc(100% + .2rem); }
 .room-session[data-expanded=false] .study-room-workspace {
   flex: 1 1 0; min-height: 0; min-width: 0; grid-template-rows: minmax(0, 1fr); gap: .7rem;
 }
