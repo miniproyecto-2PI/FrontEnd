@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useRoomChat } from '../../hooks/useRoomChat'
@@ -115,7 +115,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const chatToggle = useRef<HTMLButtonElement>(null)
   const workspacePanel = sidePanel ?? (chatMounted && !chatVisible ? 'chat' : 'none')
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (chatVisible) {
       setChatMounted(true)
       return
@@ -334,11 +334,11 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             </ul>}
           </section>
         </div>
-        {chatMounted && <div className="study-room-chat" id="room-chat-panel"
+        <div className="study-room-chat" id="room-chat-panel" hidden={!chatMounted}
           data-state={chatVisible ? 'open' : 'closing'} aria-hidden={!chatVisible} inert={!chatVisible}>
           <RoomChat chat={chat} author={viewer} connected={connected} send={realtime.send} visible={chatVisible}
             onUnreadChange={setUnread} />
-        </div>}
+        </div>
         {expanded && sidePanel === 'people' && <aside className="room-roster study-room-card" aria-label="Lista de participantes">
           <h2>Participantes ({people.length})</h2>
           {people.map(person => <button key={person.uid} className="study-exit" onClick={() => focusPerson(person.uid)}>

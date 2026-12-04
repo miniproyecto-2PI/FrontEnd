@@ -456,7 +456,7 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
 @media (min-width: 768px) {
   #root > main:has(.room-session) { padding-inline: .5rem; }
   .room-session[data-expanded=false] .study-room-workspace { grid-template-columns: minmax(0, 1fr) clamp(14rem, 24vw, 21rem); }
-  .room-session[data-expanded=false] .study-room-workspace:not(:has(> .study-room-chat)) { grid-template-columns: minmax(0, 1fr); }
+  .room-session[data-expanded=false] .study-room-workspace:has(> .study-room-chat[hidden]) { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 767px) {
   .room-session { gap: .4rem; }
