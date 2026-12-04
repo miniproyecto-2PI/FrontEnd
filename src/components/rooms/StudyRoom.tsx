@@ -43,7 +43,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const chatTab = useRef<HTMLButtonElement>(null)
   const peopleTab = useRef<HTMLButtonElement>(null)
   const desktop = useSyncExternalStore(subscribeToLayout, () => window.matchMedia(desktopQuery).matches)
-  const owner = viewer.uid === room.ownerId
+  const owner = Boolean(viewer.uid) && viewer.uid === room.ownerId
   const ownDeletion = useRef(false)
   const local = useLocalMedia()
   const [permissionOpen, setPermissionOpen] = useState(true)
@@ -78,6 +78,11 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   useEffect(() => { if (removed) stop() }, [removed, stop])
   const people = realtime.participants.some(p => p.uid === viewer.uid)
     ? realtime.participants : [viewer, ...realtime.participants]
+  const [selectedUid, setSelectedUid] = useState<string>()
+  const focusedUid = people.find(person => person.uid === selectedUid)?.uid
+    ?? people.find(person => person.uid === room.ownerId)?.uid
+    ?? viewer.uid
+
   function continueWithChat() {
     setPermissionOpen(false)
     if (local.pending) stop()
@@ -215,21 +220,24 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             {!permissionOpen && (!local.stream || local.message) && <Button variant="outline" disabled={local.pending} onClick={() => setPermissionOpen(true)}>
               {local.pending ? 'Pidiendo permiso…' : 'Configurar cámara y micrófono'}
             </Button>}
-            {!joining && <ul aria-label="Participantes en la sala" className="av-grid" data-columns={people.length > 4 ? 3 : Math.min(people.length, 2)}>
+            {!joining && <ul aria-label="Participantes en la sala" className="av-grid">
               {people.map(person => {
                 const own = person.uid === viewer.uid
                 const peers = realtime.remotePeers.filter(p => p.uid === person.uid)
                 const peer = peers.find(p => p.media.cameraEnabled || p.media.screenEnabled) ?? peers.find(p => p.media.micEnabled) ?? peers[0]
                 return <ParticipantTile key={person.uid} person={person} own={own} host={person.uid === room.ownerId}
+                  focused={person.uid === focusedUid} onFocusPerson={() => setSelectedUid(person.uid)}
                   stream={own ? local.stream : peer?.stream} media={own ? local.state : peer?.media ?? mediaOff}
                   status={peer?.status} pending={local.pending} toggle={kind => {
                     if (local.stream) local.toggle(kind)
                     else setPermissionOpen(true)
                   }}/>
               })}
+              {connected && <li className="av-invite">
+                <span>Invitar a la sala</span>
+                <CopyRoomIdButton roomId={room.id} roomName={room.name}/>
+              </li>}
             </ul>}
-            {connected && people.length === 1 && <div className="av-invite"><p>Comparte el ID para que tu grupo entre.</p>
-              <CopyRoomIdButton roomId={room.id} roomName={room.name}/></div>}
           </section>
         </div>
         <div className="study-room-chat" id="room-chat-panel" data-visible={tab === 'chat'}
@@ -237,7 +245,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
           <RoomChat chat={chat} author={viewer} connected={connected} send={realtime.send} visible={desktop || tab === 'chat'} />
         </div>
       </div>
-      {action && <ManageRoomDialog action={action} returnFocusRef={actionTrigger.current?.isConnected ? actionTrigger : heading}
+      {owner && action && <ManageRoomDialog action={action} returnFocusRef={actionTrigger.current?.isConnected ? actionTrigger : heading}
         onClose={() => setAction(undefined)} onSaved={(updated) => { setRoom(updated); setNotice('Sala actualizada') }}
         onDeleteStart={() => { ownDeletion.current = true }}
         onDeleteFailure={() => { ownDeletion.current = false }}
