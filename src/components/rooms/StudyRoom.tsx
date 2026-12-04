@@ -40,6 +40,18 @@ const layoutOptions = [
   ['portrait', 'Retrato'],
 ] as const
 
+/** Aviso temporal: se muestra mientras el estado siga activo y se oculta solo. */
+function useTransientFlag(active: boolean, delay: number): [boolean, () => void] {
+  const [expired, setExpired] = useState(false)
+  useEffect(() => {
+    setExpired(false)
+    if (!active) return
+    const timer = window.setTimeout(() => setExpired(true), delay)
+    return () => window.clearTimeout(timer)
+  }, [active, delay])
+  return [active && !expired, () => setExpired(true)]
+}
+
 export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   initialRoom: Room
   viewer: Participant
@@ -51,6 +63,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const [action, setAction] = useState<ManageRoomAction>()
   const [showCreatedNotice, setShowCreatedNotice] = useState(justCreated)
   const [showRenameNotice, setShowRenameNotice] = useState(false)
+  const [dismissedMediaNotice, setDismissedMediaNotice] = useState('')
   const [removed, setRemoved] = useState(false)
   const [desktopChatOpen, setDesktopChatOpen] = useState(true)
   const [mobileChatOpen, setMobileChatOpen] = useState(false)
@@ -210,6 +223,23 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   useEffect(() => { heading.current?.focus() }, [])
   useEffect(() => { document.title = `Sala ${room.name} | Estudiemos` }, [room.name])
   useEffect(() => { loadHistory.current = chat.loadHistory }, [chat.loadHistory])
+  // Los avisos flotan y se ocultan solos para no quitarle altura a las cámaras.
+  useEffect(() => {
+    if (!showRenameNotice) return
+    const timer = window.setTimeout(() => setShowRenameNotice(false), 5000)
+    return () => window.clearTimeout(timer)
+  }, [showRenameNotice])
+  useEffect(() => {
+    if (!local.message) {
+      setDismissedMediaNotice('')
+      return
+    }
+    const timer = window.setTimeout(() => setDismissedMediaNotice(local.message), 10_000)
+    return () => window.clearTimeout(timer)
+  }, [local.message])
+  const [showReconnecting, dismissReconnecting] = useTransientFlag(realtime.connection === 'reconnecting', 7000)
+  const [showConnectionError, dismissConnectionError] = useTransientFlag(realtime.connection === 'error', 9000)
+  const showMediaNotice = Boolean(local.message) && dismissedMediaNotice !== local.message
   const canLoadHistory = realtime.generation > 0 || realtime.connection === 'error' || realtime.connection === 'reconnecting'
   useEffect(() => {
     if (canLoadHistory) void loadHistory.current()
@@ -274,26 +304,17 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
       </Dialog>
       {owner && showCreatedNotice && !permissionOpen && !removed && <RoomCreatedNotice roomId={room.id}
         onDismiss={() => { setShowCreatedNotice(false); heading.current?.focus() }} />}
-      {showRenameNotice && <Alert variant="success" title="Sala actualizada" onDismiss={() => setShowRenameNotice(false)}>
-        Ahora se llama «{room.name}».
-      </Alert>}
-      {realtime.connection === 'reconnecting' && <Alert variant="warning" role="alert" className="flex-wrap items-center font-semibold"
-        action={<Button variant="outline" size="sm" onClick={realtime.retry}>Reintentar ahora</Button>}>
-        Se perdió la conexión. Reconectando…
-      </Alert>}
-      {realtime.connection === 'error' && <Alert title="No pudimos conectar con la sala"
-        action={<Button variant="outline" onClick={realtime.retry}>Reintentar</Button>}>
-        {realtime.failure || 'El servicio en tiempo real no está disponible. Inténtalo de nuevo.'}
-      </Alert>}
-      {local.message && <Alert title="Revisa tus dispositivos">{local.message} Puedes seguir usando el chat.</Alert>}
       <header className="room-stage-bar">
         <div className="room-identity">
           <h1 ref={heading} tabIndex={-1}>{room.name}</h1>
           <div className="study-room-badges">
             {!owner && <span className="study-chip">Participante</span>}
-            <span role="status" className="study-chip" data-connected={connected}>
-              {expanded && connected ? `En vivo (${people.length})` : connectionLabel}
-            </span>
+            {realtime.connection === 'error' && !removed
+              ? <button type="button" className="study-chip room-retry" onClick={realtime.retry}
+                  title="Reintentar la conexión con la sala">Sin conexión · Reintentar</button>
+              : <span role="status" className="study-chip" data-connected={connected}>
+                  {expanded && connected ? `En vivo (${people.length})` : connectionLabel}
+                </span>}
           </div>
         </div>
         <div className="room-header-actions">
@@ -309,6 +330,20 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
         </div>
       </header>
       <div className="study-room-workspace" data-panel={workspacePanel}>
+        {(showRenameNotice || showReconnecting || showConnectionError || showMediaNotice) && <div className="room-notices">
+          {showRenameNotice && <Alert variant="success" title="Sala actualizada" className="room-toast"
+            onDismiss={() => setShowRenameNotice(false)}>Ahora se llama «{room.name}».</Alert>}
+          {showReconnecting && <Alert variant="warning" role="alert" className="room-toast"
+            onDismiss={dismissReconnecting}>Se perdió la conexión. Reconectando…</Alert>}
+          {showConnectionError && <Alert title="No pudimos conectar con la sala" className="room-toast"
+            onDismiss={dismissConnectionError}>
+            {realtime.failure || 'El servicio en tiempo real no está disponible. Inténtalo de nuevo.'}
+          </Alert>}
+          {showMediaNotice && <Alert variant="info" title="Revisa tus dispositivos" className="room-toast"
+            onDismiss={() => setDismissedMediaNotice(local.message)}>
+            {local.message} Puedes seguir usando el chat.
+          </Alert>}
+        </div>}
         <div className="study-room-people" id="room-people-panel" data-visible={!chatMounted}>
           <section className="study-room-card study-participants" aria-labelledby="room-people-heading">
             <div className="room-view-tools"><h2 id="room-people-heading">Participantes {connected && <span className="study-chip">{realtime.participants.length}</span>}</h2></div>
