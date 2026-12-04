@@ -374,13 +374,13 @@
 .room-session[data-expanded=true] .study-room-people { display: block; flex: 1; min-width: 0; min-height: 0; }
 .room-session .study-participants {
   display: flex; flex-direction: column; height: 100%; min-height: 0;
-  padding: clamp(.5rem, 1.4vw, 1rem); gap: .5rem; overflow: auto;
+  padding: clamp(.5rem, 1.4vw, 1rem); gap: .5rem;
 }
 .room-session .av-grid {
-  flex: 1; align-items: stretch; gap: .5rem; grid-auto-rows: minmax(5.5rem, 1fr);
+  flex: 1 1 0; min-height: 0; align-items: stretch; gap: .5rem; grid-auto-rows: minmax(0, 1fr);
 }
 .room-session .av-grid[data-layout=focus] {
-  grid-template-rows: minmax(7rem, 4fr); grid-auto-rows: minmax(5.5rem, 1fr);
+  grid-template-rows: minmax(0, 3fr); grid-auto-rows: minmax(0, 1fr);
 }
 .room-session .av-tile { height: 100%; display: flex; flex-direction: column; }
 .room-session .av-frame { height: auto; min-height: 0; aspect-ratio: auto; flex: 1; }
@@ -432,9 +432,15 @@ main:has(.room-session) > div { width: 100%; max-width: 90rem; height: 100%; mar
   padding: .85rem; max-height: 100%; overflow: auto; scrollbar-width: none;
 }
 .study-room-info h1 { font-size: clamp(1rem, 1.7vw, 1.45rem); }
-.study-room-info h1 button::after { content: '⌄'; margin-inline-start: .4rem; color: #1f4e79; }
-.study-room-info h1 button[aria-expanded=true]::after { content: '⌃'; }
-.study-room-info .study-exit { order: 1; }
+.room-layout .study-room-info { align-self: stretch; align-content: stretch; grid-template-rows: auto 1fr auto; padding: clamp(.75rem, 1.3vw, 1.25rem); }
+#room-info-details { align-content: start; }
+#room-info-details .study-room-code { border-top: 1px solid #dbe7f0; padding-top: .8rem; display: grid; }
+.study-room-info .study-exit { width: 100%; }
+.room-session .av-grid > li { min-height: 0; min-width: 0; }
+.room-session .av-grid .av-frame { min-width: 0; min-height: 0; aspect-ratio: auto; }
+.room-session .av-grid .av-avatar { max-height: 65%; object-fit: contain; }
+.room-session .av-grid[data-layout=focus] > li:not([data-focused=true]) .av-options-panel { top: auto; bottom: 100%; }
+.room-session .av-grid > li:not([data-focused=true]) .av-options { z-index: 4; }
 .study-room-actions > div { grid-template-columns: minmax(0, 1fr); }
 .room-session[data-expanded=false] .study-room-workspace {
   min-height: 0; min-width: 0; grid-template-rows: minmax(0, 1fr); gap: .7rem;
@@ -446,15 +452,17 @@ main:has(.room-session) > div { width: 100%; max-width: 90rem; height: 100%; mar
 }
 @media (max-width: 767px) {
   .room-session[data-expanded=false] .room-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: .35rem;
   }
-  .room-layout .study-room-info { position: relative; padding: .35rem; max-height: none; }
-  .room-layout .study-room-info h1 button { width: 100%; min-height: 44px; }
-  .room-layout .study-room-info > .study-exit { display: none; }
-  .room-layout .study-room-info:has([aria-expanded=true]) {
-    position: absolute; inset: 0 auto auto 0; width: min(18rem, 90%); max-height: 100%; padding: .75rem; z-index: 5;
+  .room-session[data-expanded=false] .study-room-info {
+    display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .7rem; padding: .5rem .65rem;
   }
-  .room-layout .study-room-info:has([aria-expanded=true]) > .study-exit { display: inline-flex; }
-  .room-layout .study-room-tabs { grid-column: 2; }
-  .room-session[data-expanded=false] .study-room-workspace { grid-column: 1 / -1; }
+  .room-layout .study-room-info h1 { margin-right: auto; }
+  .room-layout .study-room-info .study-exit { order: 0; width: auto; }
+  .room-layout #room-info-details { order: 1; width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
+  #room-info-details .study-room-code { display: flex; gap: .4rem; padding: 0; border: 0; }
+  .study-room-actions > div { display: flex; flex-wrap: wrap; }
+  .room-view-tools { gap: .3rem; }
+  .room-view-tools .study-exit { padding-inline: .5rem; }
+  #root:has(.room-session) .footer-inner { min-height: auto; padding-block: .4rem; gap: .3rem; }
 }
