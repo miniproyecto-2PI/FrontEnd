@@ -48,18 +48,27 @@ export function RoomChat({ chat, author, connected, send, visible, onUnreadChang
 
   useEffect(() => { onUnreadChange?.(newCount) }, [newCount, onUnreadChange])
 
-  // Opening the chat marks everything as read.
-  useEffect(() => {
-    if (visible) setNewCount(0)
+  // Opening the chat always jumps to the newest message and marks it read.
+  useLayoutEffect(() => {
+    if (!visible) return
+    setNewCount(0)
+    // Wait one frame so the panel is already visible (it is hidden while the
+    // open/close animation keeps it mounted).
+    const frame = requestAnimationFrame(scrollToEnd)
+    return () => cancelAnimationFrame(frame)
   }, [visible])
 
   useLayoutEffect(() => {
     const previous = seenIds.current
     const additions = chat.messages.filter((message) => !previous.has(message.id) && message.author.uid !== author.uid)
     seenIds.current = new Set(chat.messages.map(({ id }) => id))
-    // Ignore the first history load so old messages do not look unread.
+    // Ignore the first history load so old messages do not look unread, but
+    // still place the view on the latest message.
     if (!tracking.current) {
-      if (chat.history !== 'loading') tracking.current = true
+      if (chat.history !== 'loading') {
+        tracking.current = true
+        if (visible && list.current) scrollToEnd()
+      }
       return
     }
     if (!visible || !list.current) {
