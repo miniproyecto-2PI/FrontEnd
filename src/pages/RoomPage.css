@@ -437,9 +437,11 @@ main:has(.room-session) > div { width: 100%; max-width: 90rem; height: 100%; mar
 .room-identity { display: grid; gap: .45rem; }
 .study-room-badges { display: flex; align-items: center; gap: .35rem; white-space: nowrap; }
 #room-info-details { align-self: start; align-content: start; }
-#room-info-details .study-room-code button { justify-self: start; flex-wrap: wrap; }
 #room-info-details .study-room-code { border-top: 1px solid #dbe7f0; padding-top: .8rem; display: grid; }
-.study-room-info .study-exit { width: 100%; }
+.room-layout .study-room-info :is(button, .study-exit) {
+  width: 100%;
+  min-height: 48px;
+}
 .room-session .av-grid > li { min-height: 0; min-width: 0; }
 .room-session .av-grid .av-frame { min-width: 0; min-height: 0; aspect-ratio: auto; }
 .room-session .av-grid .av-avatar { max-height: 65%; object-fit: contain; }
@@ -462,7 +464,8 @@ main:has(.room-session) > div { width: 100%; max-width: 90rem; height: 100%; mar
     display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .7rem; padding: .5rem .65rem;
   }
   .room-layout .study-room-info h1 { margin-right: auto; }
-  .room-layout .study-room-info .study-exit { order: 0; width: auto; }
+  .room-layout .study-room-info .study-exit { order: 0; }
+  .room-layout .study-room-info :is(button, .study-exit) { width: min(100%, 11rem); }
   .room-layout #room-info-details { order: 1; width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
   #room-info-details .study-room-code { display: flex; gap: .4rem; padding: 0; border: 0; }
   .study-room-actions > div { display: flex; flex-wrap: wrap; }
