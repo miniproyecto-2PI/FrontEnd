@@ -43,10 +43,23 @@ export function useLocalMedia() {
     const issues: string[] = []
     // Request together for one browser prompt; recover the available device independently.
     async function acquire(audio: boolean, video: boolean) {
-      const next = await navigator.mediaDevices.getUserMedia({ audio, video })
+      const next = await navigator.mediaDevices.getUserMedia({
+        audio: audio ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false,
+        // Ask for 720p: the adaptive sender can lower it when the network is tight.
+        video: video ? {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30, max: 30 },
+          facingMode: 'user',
+        } : false,
+      })
       if (request.current !== token) { next.getTracks().forEach(t => t.stop()); return }
       const tracks = current.current?.getTracks().filter(t => t.readyState === 'live') ?? []
-      next.getTracks().forEach(t => { t.onended = refresh; tracks.push(t) })
+      next.getTracks().forEach(t => {
+        if (t.kind === 'video') t.contentHint = 'motion'
+        t.onended = refresh
+        tracks.push(t)
+      })
       current.current = new MediaStream(tracks)
       setStream(current.current)
       refresh()

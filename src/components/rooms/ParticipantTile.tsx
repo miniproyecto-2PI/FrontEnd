@@ -21,6 +21,9 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
   status?: RemotePeer['status']
 }) {
   const video = useRef<HTMLVideoElement>(null)
+  const [frame, setFrame] = useState<{ orientation: 'portrait' | 'landscape' | 'square'; shortSide: number }>({
+    orientation: 'landscape', shortSide: 0,
+  })
   const [volume, setVolume] = useState(100)
   const [muted, setMuted] = useState(false)
   const [blocked, setBlocked] = useState(false)
@@ -31,10 +34,22 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
     let active = true
     el.srcObject = stream ?? null
     setBlocked(false)
+    if (!stream) setFrame({ orientation: 'landscape', shortSide: 0 })
     if (stream) void el.play().catch(error => { if (active && error.name === 'NotAllowedError') setBlocked(true) })
     return () => { active = false; el.srcObject = null }
   }, [stream])
   useEffect(() => { if (video.current) video.current.volume = volume / 100 }, [volume])
+  // Automatic framing: read the real video size so the tile can adopt a
+  // portrait or landscape shape instead of leaving flat bars around the feed.
+  function measureFrame() {
+    const el = video.current
+    if (!el?.videoWidth || !el.videoHeight) return
+    const ratio = el.videoWidth / el.videoHeight
+    setFrame({
+      orientation: ratio < 0.9 ? 'portrait' : ratio > 1.1 ? 'landscape' : 'square',
+      shortSide: Math.min(el.videoWidth, el.videoHeight),
+    })
+  }
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
     setUnavailable(false)
@@ -48,10 +63,14 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
   function resumePlayback() {
     void video.current?.play().then(() => setBlocked(false)).catch(() => setBlocked(true))
   }
-  return <li data-focused={focused}><article className="av-tile" data-speaking={speaking} aria-label={label}>
+  return <li data-focused={focused}><article className="av-tile" data-speaking={speaking}
+    data-orientation={frame.orientation} data-fit={media.screenEnabled ? 'contain' : 'cover'} aria-label={label}>
     <div className="av-frame">
-      <video ref={video} autoPlay playsInline muted={own || muted} aria-hidden="true" style={{ opacity: showVideo ? 1 : 0 }} />
+      <video ref={video} autoPlay playsInline muted={own || muted} aria-hidden="true"
+        data-mirror={own && !media.screenEnabled} onLoadedMetadata={measureFrame} onResize={measureFrame}
+        style={{ opacity: showVideo ? 1 : 0 }} />
       {!showVideo && <UserAvatar firstName={person.name} avatar={person.avatar} className="av-avatar"/>}
+      {showVideo && frame.shortSide > 0 && <span className="av-quality" aria-hidden="true">{frame.shortSide}p</span>}
       <div className="av-name"><strong>{name}</strong>{host && <HostBadge/>}</div>
       <button type="button" className="av-focus" aria-label={'Mostrar a ' + name + ' en la pantalla principal'}
         aria-pressed={focused} onClick={onFocusPerson}/>
