@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../ui/Button'
 import { Alert } from '../ui/Alert'
 import { UserAvatar } from '../ui/UserAvatar'
@@ -18,18 +18,20 @@ const downIcon = <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" 
 </svg>
 const time = new Intl.DateTimeFormat('es-CO', { hour: 'numeric', minute: '2-digit' })
 
-export function RoomChat({ chat, author, connected, send, visible }: {
+export function RoomChat({ chat, author, connected, send, visible, onUnreadChange }: {
   chat: ReturnType<typeof useRoomChat>
   author: Participant
   connected: boolean
   send: (text: string, clientMessageId: string) => Promise<string>
   visible: boolean
+  onUnreadChange?: (count: number) => void
 }) {
   const [text, setText] = useState('')
   const [newCount, setNewCount] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const seenIds = useRef(new Set<string>())
+  const tracking = useRef(false)
   const previousOlderVersion = useRef(0)
   const scrollSnapshot = useRef<{ top: number; height: number } | null>(null)
   const inputId = useId()
@@ -44,12 +46,27 @@ export function RoomChat({ chat, author, connected, send, visible }: {
     setNewCount(0)
   }
 
+  useEffect(() => { onUnreadChange?.(newCount) }, [newCount, onUnreadChange])
+
+  // Opening the chat marks everything as read.
+  useEffect(() => {
+    if (visible) setNewCount(0)
+  }, [visible])
+
   useLayoutEffect(() => {
-    if (!visible || !list.current) return
-    const element = list.current
     const previous = seenIds.current
     const additions = chat.messages.filter((message) => !previous.has(message.id) && message.author.uid !== author.uid)
     seenIds.current = new Set(chat.messages.map(({ id }) => id))
+    // Ignore the first history load so old messages do not look unread.
+    if (!tracking.current) {
+      if (chat.history !== 'loading') tracking.current = true
+      return
+    }
+    if (!visible || !list.current) {
+      if (additions.length) setNewCount((count) => count + additions.length)
+      return
+    }
+    const element = list.current
     if (chat.olderVersion !== previousOlderVersion.current && scrollSnapshot.current) {
       const { height, top } = scrollSnapshot.current
       element.scrollTop = top + element.scrollHeight - height
@@ -60,7 +77,7 @@ export function RoomChat({ chat, author, connected, send, visible }: {
       setNewCount((count) => count + additions.length)
     }
     previousOlderVersion.current = chat.olderVersion
-  }, [chat.messages, chat.pending, chat.olderVersion, author.uid, visible])
+  }, [chat.messages, chat.pending, chat.olderVersion, chat.history, author.uid, visible])
 
   function loadOlder() {
     if (!list.current) return

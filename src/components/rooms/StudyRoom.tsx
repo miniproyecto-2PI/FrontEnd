@@ -26,6 +26,20 @@ function subscribeToLayout(callback: () => void) {
   return () => media.removeEventListener('change', callback)
 }
 
+const chatIcon = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+  <path d="M8 10h8m-8 4h5m8-2a8 8 0 0 1-11.6 7.1L4 20l1-4.3A8 8 0 1 1 21 12Z" />
+</svg>
+const moreIcon = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+  <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
+</svg>
+const layoutOptions = [
+  ['auto', 'Auto'],
+  ['focus', 'Foco'],
+  ['mosaic', 'Mosaico'],
+  ['portrait', 'Retrato'],
+] as const
+
 export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   initialRoom: Room
   viewer: Participant
@@ -38,12 +52,13 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const [showCreatedNotice, setShowCreatedNotice] = useState(justCreated)
   const [showRenameNotice, setShowRenameNotice] = useState(false)
   const [removed, setRemoved] = useState(false)
-  const [tab, setTab] = useState<'chat' | 'participants'>('participants')
   const [desktopChatOpen, setDesktopChatOpen] = useState(true)
+  const [mobileChatOpen, setMobileChatOpen] = useState(false)
+  const [unread, setUnread] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const actionTrigger = useRef<HTMLElement>(null)
-  const chatTab = useRef<HTMLButtonElement>(null)
-  const peopleTab = useRef<HTMLButtonElement>(null)
+  const moreMenu = useRef<HTMLDetailsElement>(null)
+  const moreSummary = useRef<HTMLElement>(null)
   const desktop = useSyncExternalStore(subscribeToLayout, () => window.matchMedia(desktopQuery).matches)
   const owner = Boolean(viewer.uid) && viewer.uid === room.ownerId
   const ownDeletion = useRef(false)
@@ -89,28 +104,33 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const people = realtime.participants.some(p => p.uid === viewer.uid)
     ? realtime.participants : [viewer, ...realtime.participants]
   const roomView = useRef<HTMLDivElement>(null)
-  const expandButton = useRef<HTMLButtonElement>(null)
-  const collapseButton = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [layout, setLayout] = useState<'auto' | 'focus' | 'mosaic' | 'portrait'>('auto')
   const effectiveLayout = layout === 'auto' ? (people.length <= 2 ? 'focus' : 'mosaic') : layout
   const [sidePanel, setSidePanel] = useState<'chat' | 'people' | null>(null)
-  const chatVisible = expanded ? sidePanel === 'chat' : desktop ? desktopChatOpen : tab === 'chat'
+  const chatVisible = expanded ? sidePanel === 'chat' : desktop ? desktopChatOpen : mobileChatOpen
+
+  function closeMoreMenu() {
+    if (!moreMenu.current?.open) return
+    moreMenu.current.open = false
+    moreSummary.current?.focus()
+  }
 
   function toggleChat() {
     if (expanded) setSidePanel(chatVisible ? null : 'chat')
     else if (desktop) setDesktopChatOpen(!chatVisible)
-    else setTab(chatVisible ? 'participants' : 'chat')
+    else setMobileChatOpen(!chatVisible)
   }
 
   function closeExpanded() {
     setExpanded(false)
     setSidePanel(null)
-    setTab('participants')
-    requestAnimationFrame(() => expandButton.current?.focus())
+    setMobileChatOpen(false)
+    requestAnimationFrame(() => moreSummary.current?.focus())
   }
 
   function toggleExpanded() {
+    closeMoreMenu()
     if (expanded) {
       if (document.fullscreenElement === roomView.current) void document.exitFullscreen().catch(closeExpanded)
       else closeExpanded()
@@ -119,7 +139,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     setExpanded(true)
     // Keep the viewport layout on browsers that do not support element fullscreen.
     void roomView.current?.requestFullscreen?.().catch(() => {})
-    requestAnimationFrame(() => collapseButton.current?.focus())
+    requestAnimationFrame(() => moreSummary.current?.focus())
   }
 
   useEffect(() => {
@@ -128,7 +148,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
       if (!document.fullscreenElement) closeExpanded()
     }
     function onEscape(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.key !== 'Escape' || document.fullscreenElement || document.querySelector('dialog[open], .av-volume[open]')) return
+      if (event.defaultPrevented || event.key !== 'Escape' || document.fullscreenElement || document.querySelector('dialog[open], .av-volume[open], .room-more[open]')) return
       closeExpanded()
     }
     const outside: Element[] = []
@@ -164,9 +184,9 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     rememberMediaPrompt()
     setPermissionOpen(false)
     if (local.pending) stop()
-    setTab('chat')
     if (expanded) setSidePanel('chat')
     else if (desktop) setDesktopChatOpen(true)
+    else setMobileChatOpen(true)
   }
 
   useEffect(() => { heading.current?.focus() }, [])
@@ -268,39 +288,12 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
               setAction(next)
             }} />}
           </div>}
-          {expanded && <button ref={collapseButton} type="button" className="study-exit" onClick={toggleExpanded}>Salir de pantalla completa</button>}
         </div>
       </header>
-      <div className="study-room-tabs" role="tablist" aria-label="Zonas de la sala"
-        onKeyDown={(event) => {
-          const keyboardTab = { ArrowLeft: tab === 'chat' ? 'participants' : 'chat',
-            ArrowRight: tab === 'chat' ? 'participants' : 'chat', Home: 'chat', End: 'participants' } as const
-          const next = keyboardTab[event.key as keyof typeof keyboardTab]
-          if (!next) return
-          event.preventDefault()
-          setTab(next)
-          const nextTab = next === 'chat' ? chatTab : peopleTab
-          nextTab.current?.focus()
-        }}>
-        <button ref={chatTab} type="button" id="room-chat-tab" role="tab" aria-controls="room-chat-panel"
-          aria-selected={tab === 'chat'} tabIndex={tab === 'chat' ? 0 : -1} onClick={() => setTab('chat')}>Chat</button>
-        <button ref={peopleTab} type="button" id="room-people-tab" role="tab" aria-controls="room-people-panel"
-          aria-selected={tab === 'participants'} tabIndex={tab === 'participants' ? 0 : -1}
-          onClick={() => setTab('participants')}>Participantes{connected ? ` (${realtime.participants.length})` : ''}</button>
-      </div>
       <div className="study-room-workspace" data-panel={sidePanel ?? 'none'}>
-        <div className="study-room-people" id="room-people-panel" data-visible={tab === 'participants'}
-          role={desktop ? undefined : 'tabpanel'} aria-labelledby={desktop ? undefined : 'room-people-tab'}>
+        <div className="study-room-people" id="room-people-panel" data-visible={!chatVisible}>
           <section className="study-room-card study-participants" aria-labelledby="room-people-heading">
-            <div className="room-view-tools"><h2 id="room-people-heading">Participantes {connected && <span className="study-chip">{realtime.participants.length}</span>}</h2>
-              <div className="room-layout-switch" role="group" aria-label="Distribución de participantes">
-                <button type="button" aria-pressed={layout === 'auto'} onClick={() => setLayout('auto')}>Auto</button>
-                <button type="button" aria-pressed={layout === 'focus'} onClick={() => setLayout('focus')}>Foco</button>
-                <button type="button" aria-pressed={layout === 'mosaic'} onClick={() => setLayout('mosaic')}>Mosaico</button>
-                <button type="button" aria-pressed={layout === 'portrait'} onClick={() => setLayout('portrait')}>Retrato</button>
-              </div>
-              {!expanded && <button ref={expandButton} className="study-exit" onClick={toggleExpanded}>Pantalla completa</button>}
-            </div>
+            <div className="room-view-tools"><h2 id="room-people-heading">Participantes {connected && <span className="study-chip">{realtime.participants.length}</span>}</h2></div>
             <p className="sr-only">Selecciona un recuadro para ver a esa persona en grande.</p>
             {joining && <div role="status">
               <span className="sr-only">Cargando participantes…</span>
@@ -323,9 +316,9 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             </ul>}
           </section>
         </div>
-        <div className="study-room-chat" id="room-chat-panel" hidden={!chatVisible}
-          role={desktop ? undefined : 'tabpanel'} aria-labelledby={desktop ? undefined : 'room-chat-tab'}>
-          <RoomChat chat={chat} author={viewer} connected={connected} send={realtime.send} visible={chatVisible} />
+        <div className="study-room-chat" id="room-chat-panel" hidden={!chatVisible}>
+          <RoomChat chat={chat} author={viewer} connected={connected} send={realtime.send} visible={chatVisible}
+            onUnreadChange={setUnread} />
         </div>
         {expanded && sidePanel === 'people' && <aside className="room-roster study-room-card" aria-label="Lista de participantes">
           <h2>Participantes ({people.length})</h2>
@@ -344,8 +337,61 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             <MediaIcon kind={kind} off={!enabled}/>
           </button>
         })}
-        <button type="button" className="study-exit" aria-controls="room-chat-panel" aria-pressed={chatVisible}
-          onClick={toggleChat}>Chat</button>
+        <button type="button" className="study-exit room-chat-toggle" aria-controls="room-chat-panel" aria-pressed={chatVisible}
+          aria-label={unread > 0 ? `Chat, ${unread} ${unread === 1 ? 'mensaje sin leer' : 'mensajes sin leer'}` : 'Chat'}
+          onClick={toggleChat}>
+          {chatIcon}<span>Chat</span>
+          {unread > 0 && <span className="room-unread" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
+        </button>
+        <details ref={moreMenu} className="room-more"
+          onToggle={(event) => {
+            if (!event.currentTarget.open) return
+            const first = event.currentTarget.querySelector<HTMLElement>('[role^=menuitem]')
+            requestAnimationFrame(() => first?.focus())
+          }}
+          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && event.currentTarget.open) {
+              event.preventDefault()
+              event.stopPropagation()
+              event.currentTarget.open = false
+              moreSummary.current?.focus()
+            }
+          }}>
+          <summary ref={moreSummary} className="study-exit room-more-trigger" aria-label="Más opciones de la sala" title="Más opciones">
+            {moreIcon}
+          </summary>
+          <div className="room-more-panel" role="menu" aria-label="Más opciones de la sala"
+            onKeyDown={(event) => {
+              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+              const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role^=menuitem]'))
+              if (!items.length) return
+              event.preventDefault()
+              const index = items.indexOf(document.activeElement as HTMLElement)
+              const next = event.key === 'Home' ? 0
+                : event.key === 'End' ? items.length - 1
+                : event.key === 'ArrowDown' ? (index < 0 ? 0 : (index + 1) % items.length)
+                : (index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length)
+              items[next].focus()
+            }}>
+            <p className="room-more-label">Diseño</p>
+            {layoutOptions.map(([mode, label]) => (
+              <button key={mode} type="button" role="menuitemradio" aria-checked={layout === mode}
+                className="room-more-option" onClick={() => { setLayout(mode); closeMoreMenu() }}>{label}</button>
+            ))}
+            <span className="room-more-separator" role="presentation" />
+            <button type="button" role="menuitem" className="room-more-option room-more-action"
+              onClick={toggleExpanded}>
+              <svg className="room-more-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"
+                fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                {expanded
+                  ? <path d="M9 3H3v6m18 0V3h-6M3 15v6h6m12-6v6h-6" />
+                  : <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />}
+              </svg>
+              {expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            </button>
+          </div>
+        </details>
         {expanded && <button type="button" className="study-exit" aria-pressed={sidePanel === 'people'}
           onClick={() => setSidePanel(sidePanel === 'people' ? null : 'people')}>Participantes ({people.length})</button>}
         {exit}
