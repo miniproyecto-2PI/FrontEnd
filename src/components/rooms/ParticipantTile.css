@@ -4,17 +4,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
 }
-.av-grid > [data-focused=true] { grid-column: 1 / -1; order: -1; }
 .av-tile { position: relative; background: #eaf5ff; color: #001e2d; border: 1px solid #c2c6d5; border-radius: .75rem; }
 .av-frame { height: 7rem; display: grid; place-items: center; position: relative; overflow: hidden; border-radius: inherit; }
 [data-focused=true] .av-frame { height: auto; aspect-ratio: 16 / 9; }
 .av-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0b2540; }
-.av-avatar { width: 2.75rem; height: auto; aspect-ratio: 1; }
-[data-focused=true] .av-avatar { width: clamp(3rem, 9vw, 6rem); }
+.av-avatar { width: clamp(3rem, 9vw, 6rem); height: auto; aspect-ratio: 1; }
 .av-focus { position: absolute; inset: 0; border-radius: inherit; cursor: pointer; }
-.av-name { position: absolute; inset: auto .5rem .45rem; display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; font-size: .75rem; }
+.av-name { position: absolute; inset: auto .5rem .45rem; display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; font-size: .9rem; }
 .av-name strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .12rem .4rem; border-radius: .35rem; background: #fffffff0; }
-[data-focused=true] .av-name { font-size: .9rem; }
 .av-controls { position: absolute; top: .35rem; inset-inline: .35rem; z-index: 1; display: flex; justify-content: flex-end; gap: .25rem; pointer-events: none; }
 .av-controls:has(.av-volume[open]) { z-index: 4; }
 .av-control { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: none; background: white; color: #1f4e79; border: 1px solid #c2c6d5; border-radius: .5rem; }
