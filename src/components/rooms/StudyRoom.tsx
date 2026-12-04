@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useRoomChat } from '../../hooks/useRoomChat'
 import { useRoomRealtime } from '../../hooks/useRoomRealtime'
@@ -14,7 +15,6 @@ import { mediaOff } from '../../services/roomMedia'
 import { CopyRoomIdButton } from './CopyRoomIdButton'
 import { ManageRoomDialog, RoomManagementButtons } from './ManageRoomDialog'
 import type { ManageRoomAction } from './ManageRoomDialog'
-import { HostBadge } from './RoomCard'
 import { RoomChat } from './RoomChat'
 
 const desktopQuery = '(min-width: 768px)'
@@ -204,7 +204,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   }[realtime.connection]
 
   const joining = realtime.connection === 'joining'
-  const exit = <Link className="study-exit gap-2" to="/panel" state={{ roomNotice: 'Saliste de la sala', roomNoticeName: room.name }}>
+  const exit = <Link className="study-exit room-leave gap-2" to="/panel" state={{ roomNotice: 'Saliste de la sala', roomNoticeName: room.name }}>
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <path strokeLinecap="round" strokeLinejoin="round" d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4m5-4 5-5-5-5m5 5H8" />
     </svg>
@@ -238,7 +238,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
         <div className="room-identity">
           <h1 ref={heading} tabIndex={-1}>{room.name}</h1>
           <div className="study-room-badges">
-            {owner ? <HostBadge /> : <span className="study-chip">Participante</span>}
+            {!owner && <span className="study-chip">Participante</span>}
             <span role="status" className="study-chip" data-connected={connected}>
               {expanded && connected ? `En vivo (${people.length})` : connectionLabel}
             </span>
@@ -293,7 +293,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
               </div>
             </div>}
             {!joining && !connected && <p className="text-sm text-[#424753]">La lista se actualizará cuando vuelva la conexión.</p>}
-            {!joining && <ul aria-label="Participantes en la sala" className="av-grid" data-layout={layout}>
+            {!joining && <ul aria-label="Participantes en la sala" className="av-grid" data-layout={layout}
+              style={{ '--room-secondary-rows': Math.max(1, people.length - 1) } as CSSProperties}>
               {people.map(person => {
                 const own = person.uid === viewer.uid
                 const peers = realtime.remotePeers.filter(p => p.uid === person.uid)
