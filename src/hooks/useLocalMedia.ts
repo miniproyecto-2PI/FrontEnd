@@ -15,6 +15,7 @@ export function useLocalMedia() {
   const [state, setState] = useState(mediaOff)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
+  const [facing, setFacing] = useState<'user' | 'environment'>('user')
   const refresh = () => {
     const tracks = current.current?.getTracks().filter(t => t.enabled && t.readyState === 'live') ?? []
     setState({ micEnabled: tracks.some(t => t.kind === 'audio'), cameraEnabled: tracks.some(t => t.kind === 'video') })
@@ -50,7 +51,7 @@ export function useLocalMedia() {
           width: { ideal: 1280 },
           height: { ideal: 720 },
           frameRate: { ideal: 30, max: 30 },
-          facingMode: 'user',
+          facingMode: facing,
         } : false,
       })
       if (request.current !== token) { next.getTracks().forEach(t => t.stop()); return }
@@ -80,6 +81,45 @@ export function useLocalMedia() {
     }
     if (request.current === token) { setPending(false); setMessage(issues.join(' ')) }
   }
+  /** Alterna la cámara frontal y la trasera sin perder el micrófono. */
+  async function switchCamera() {
+    const active = current.current
+    const previous = active?.getVideoTracks().find(track => track.readyState === 'live')
+    if (!active || !previous) return
+    const token = ++request.current
+    const next = facing === 'user' ? 'environment' : 'user'
+    setPending(true)
+    setMessage('')
+    try {
+      const fresh = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30, max: 30 },
+          facingMode: { ideal: next },
+        },
+      })
+      if (request.current !== token) { fresh.getTracks().forEach(track => track.stop()); return }
+      const track = fresh.getVideoTracks()[0]
+      if (!track) throw new DOMException('No camera', 'NotFoundError')
+      track.contentHint = 'motion'
+      track.onended = refresh
+      track.enabled = previous.enabled
+      // Conserva el audio actual y cambia solo la pista de video.
+      const tracks = active.getTracks().filter(item => item !== previous && item.readyState === 'live')
+      tracks.push(track)
+      previous.stop()
+      current.current = new MediaStream(tracks)
+      setStream(current.current)
+      setFacing(track.getSettings().facingMode === 'environment' ? 'environment' : 'user')
+      refresh()
+    } catch (error) {
+      if (request.current === token) setMessage(deviceError(error, 'la cámara'))
+    } finally {
+      if (request.current === token) setPending(false)
+    }
+  }
   function toggle(kind: 'audio' | 'video') {
     const track = current.current?.getTracks().find(t => t.kind === kind && t.readyState === 'live')
     if (!track) return void enable(kind)
@@ -93,5 +133,5 @@ export function useLocalMedia() {
     }
     refresh()
   }
-  return { stream, state, message, pending, enable, toggle, stop }
+  return { stream, state, message, pending, enable, toggle, switchCamera, stop }
 }

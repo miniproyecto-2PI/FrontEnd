@@ -45,6 +45,7 @@ const peopleIcon = icon('M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1m7-9a4 4 0 1 0
 const manageIcon = icon('M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4')
 const editIcon = icon('M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Zm9.5-13.5 4 4', 'room-more-icon')
 const deleteIcon = icon('M5 7h14M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3', 'room-more-icon')
+const switchCameraIcon = icon('M20 11a8 8 0 0 0-14-4M4 4v4h4M4 13a8 8 0 0 0 14 4m2 0v-4h-4', 'room-more-icon')
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
 const modKey = isMac ? '⌘' : 'Ctrl'
 /** Atajos con modificador (WCAG 2.1.4): mismos que usan otras apps de videollamada. */
@@ -145,7 +146,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const roomView = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [layout, setLayout] = useState<'auto' | 'focus' | 'mosaic' | 'portrait'>('auto')
-  const effectiveLayout = layout === 'auto' ? (people.length <= 2 ? 'focus' : 'mosaic') : layout
+  // Con dos personas el formato automático es 50/50: nadie queda en una tira vertical.
+  const effectiveLayout = layout === 'auto' ? (people.length <= 1 ? 'focus' : 'mosaic') : layout
   const [sidePanel, setSidePanel] = useState<'chat' | 'people' | null>(null)
   const chatVisible = expanded ? sidePanel === 'chat' : desktop ? desktopChatOpen : mobileChatOpen
   // Keep the chat mounted while it animates out, then remove it so the
@@ -512,6 +514,11 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             <p className="room-more-label">Diseño</p>
             {layoutItems(close)}
             <span className="room-more-separator" role="presentation" />
+            {local.state.cameraEnabled && <button type="button" role="menuitem"
+              className="room-more-option room-more-action" disabled={local.pending}
+              onClick={() => { close(); void local.switchCamera() }}>
+              {switchCameraIcon}Cambiar cámara
+            </button>}
             <button type="button" role="menuitem" className="room-more-option room-more-action"
               onClick={() => { close(); toggleExpanded() }}>
               {expanded ? exitFullscreenIcon : enterFullscreenIcon}{expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}
