@@ -370,3 +370,8 @@
   }
 }
 
+
+@media (min-width: 1050px) {
+  .study-room-workspace { grid-template-columns: minmax(0, 3fr) minmax(16rem, 1fr); }
+  .study-chat-send { flex-wrap: wrap; }
+}
