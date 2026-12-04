@@ -117,7 +117,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
       if (!document.fullscreenElement) closeExpanded()
     }
     function onEscape(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.key !== 'Escape' || document.fullscreenElement || document.querySelector('dialog[open], .av-options[open]')) return
+      if (event.defaultPrevented || event.key !== 'Escape' || document.fullscreenElement || document.querySelector('dialog[open], .av-volume[open]')) return
       closeExpanded()
     }
     const outside: Element[] = []

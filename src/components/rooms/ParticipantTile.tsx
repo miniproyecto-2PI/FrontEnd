@@ -43,6 +43,9 @@ export function ParticipantTile({ person, own, host, stream, media, status, togg
   const name = person.name + (own ? ' (Tú)' : '')
   const showVideo = (media.cameraEnabled || media.screenEnabled) && stream && (own || status === 'connected')
   const label = 'Video de ' + name + ', micrófono ' + (media.micEnabled ? 'encendido' : 'apagado') + ', cámara ' + (media.cameraEnabled ? 'encendida' : 'apagada')
+  function resumePlayback() {
+    void video.current?.play().then(() => setBlocked(false)).catch(() => setBlocked(true))
+  }
   return <li data-focused={focused}><article className="av-tile" aria-label={label}>
     <div className="av-frame">
       <video ref={video} autoPlay playsInline muted={own || muted} aria-hidden="true" style={{ opacity: showVideo ? 1 : 0 }} />
@@ -51,35 +54,43 @@ export function ParticipantTile({ person, own, host, stream, media, status, togg
       <button type="button" className="av-focus" aria-label={'Mostrar a ' + name + ' en la pantalla principal'}
         aria-pressed={focused} onClick={onFocusPerson}/>
     </div>
-    <details className="av-options" onBlur={event => {
-      if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
-    }} onKeyDown={event => {
-      if (event.key === 'Escape' && event.currentTarget.open) {
-        event.preventDefault()
-        event.stopPropagation()
-        event.currentTarget.open = false
-        event.currentTarget.querySelector('summary')?.focus()
-      }
-    }}>
-      <summary aria-label={'Opciones de ' + name} title={'Opciones de ' + name}><span aria-hidden="true">⋮</span></summary>
-      <div className="av-options-panel">
-        {blocked && <button type="button" onClick={() => {
-          void video.current?.play().then(() => setBlocked(false)).catch(() => setBlocked(true))
-        }}>Reproducir audio y video</button>}
-        {own ? (['audio', 'video'] as const).map(kind => {
-          const enabled = kind === 'audio' ? media.micEnabled : media.cameraEnabled
-          const device = kind === 'audio' ? 'micrófono' : 'cámara'
-          return <button key={kind} type="button" disabled={pending} onClick={() => toggle(kind)}>
-            <Icon kind={kind} off={!enabled}/>{enabled ? 'Desactivar' : 'Activar'} {device}
-          </button>
-        }) : <>
-          <label>Volumen <output>{volume}%</output>
+    <div className="av-controls">
+      {!own && <details className="av-volume" onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+      }} onKeyDown={event => {
+        if (event.key === 'Escape' && event.currentTarget.open) {
+          event.preventDefault()
+          event.stopPropagation()
+          event.currentTarget.open = false
+          event.currentTarget.querySelector('summary')?.focus()
+        }
+      }}>
+        <summary className="av-control" aria-label={'Volumen de ' + name} title={'Volumen de ' + name}>
+          <Icon kind="volume" off={muted}/>
+        </summary>
+        <div className="av-volume-panel">
+          {blocked && <button type="button" onClick={resumePlayback}>Reproducir audio y video</button>}
+          <label>Volumen de {name} <output>{volume}%</output>
             <input type="range" min="0" max="100" value={volume} disabled={muted} onChange={e => setVolume(Number(e.target.value))}/>
           </label>
           <label><input type="checkbox" checked={muted} onChange={e => setMuted(e.target.checked)}/> Silenciar para mí</label>
-        </>}
-      </div>
-    </details>
+        </div>
+      </details>}
+      {(['audio', 'video'] as const).map(kind => {
+        const enabled = kind === 'audio' ? media.micEnabled : media.cameraEnabled
+        const device = kind === 'audio' ? 'micrófono' : 'cámara'
+        const action = (enabled ? 'Desactivar' : 'Activar') + ' ' + device
+        const state = kind === 'audio' ? (enabled ? 'encendido' : 'apagado') : (enabled ? 'encendida' : 'apagada')
+        return own ? <button key={kind} type="button" className="av-control" data-active={enabled}
+          aria-label={device} aria-pressed={enabled} title={action} disabled={pending} onClick={() => toggle(kind)}>
+          <Icon kind={kind} off={!enabled}/>
+        </button> : <span key={kind} className="av-control av-device-status" data-active={enabled}
+          role="img" aria-label={device + ' ' + state} title={device + ' ' + state}>
+          <Icon kind={kind} off={!enabled}/>
+        </span>
+      })}
+      {own && blocked && <button type="button" className="av-playback" onClick={resumePlayback}>Reproducir audio y video</button>}
+    </div>
     {!own && status !== 'connected' && <p role="status" className="av-status">{(status === 'failed' || unavailable) ? 'La conexión con ' + name + ' falló. El chat sigue disponible.' : status === 'retrying' ? 'No pudimos conectar con ' + name + '. Reintentando…' : 'Conectando con ' + name + '…'}</p>}
   </article></li>
 }
