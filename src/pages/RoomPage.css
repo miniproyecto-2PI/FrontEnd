@@ -349,6 +349,10 @@
 .room-session .av-grid[data-layout=mosaic]:has(> li > .av-tile[data-orientation=portrait]) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
 }
+/* Con exactamente dos personas, ambas mitades iguales (50/50). */
+.room-session .av-grid[data-layout=mosaic]:has(> li:nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 /* Portrait tiles: vertical mosaic for phone cameras. */
 .room-session .av-grid[data-layout=portrait] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 13rem));
@@ -594,8 +598,11 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
 }
 
 @media (max-width: 767px) {
-  .room-stage-controls { gap: .3rem; }
-  .room-control { min-width: 3.7rem; padding-inline: .35rem; font-size: .7rem; }
-  .room-control > span:not(.room-unread) { max-width: 4.4rem; }
+  /* Todos los controles, incluido «Salir», caben en una sola fila. */
+  .room-stage-controls { flex-wrap: nowrap; gap: .25rem; padding: .35rem; }
+  .room-stage-controls > * { flex: 1 1 0; min-width: 0; }
+  .room-stage-controls .room-more-trigger.room-control { width: 100%; }
+  .room-control { min-width: 0; padding-inline: .25rem; font-size: .65rem; }
+  .room-control > span:not(.room-unread) { max-width: 100%; overflow-wrap: anywhere; }
   .room-controls-sep { display: none; }
 }
