@@ -38,8 +38,6 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const [removed, setRemoved] = useState(false)
   const [tab, setTab] = useState<'chat' | 'participants'>('participants')
   const heading = useRef<HTMLHeadingElement>(null)
-  const [infoOpen, setInfoOpen] = useState(false)
-  const infoTrigger = useRef<HTMLButtonElement>(null)
   const actionTrigger = useRef<HTMLElement>(null)
   const chatTab = useRef<HTMLButtonElement>(null)
   const peopleTab = useRef<HTMLButtonElement>(null)
@@ -236,25 +234,9 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
         {realtime.failure || 'El servicio en tiempo real no está disponible. Inténtalo de nuevo.'}
       </Alert>}
       <div className="room-layout">
-      <aside aria-label="Información y acciones de la sala" className="study-room-card study-room-info"
-        onPointerEnter={event => { if (event.pointerType === 'mouse') setInfoOpen(true) }}
-        onPointerLeave={event => {
-          if (event.pointerType === 'mouse' && !event.currentTarget.querySelector('#room-info-details :focus')) setInfoOpen(false)
-        }}
-        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setInfoOpen(false) }}
-        onKeyDown={event => {
-          if (infoOpen && event.key === 'Escape') {
-            setInfoOpen(false)
-            infoTrigger.current?.focus()
-          }
-        }}>
-        <h1 ref={heading} tabIndex={-1}><button type="button" ref={infoTrigger}
-          aria-expanded={infoOpen} aria-controls="room-info-details"
-          title="Mostrar u ocultar la información de la sala" onClick={() => setInfoOpen(open => !open)}>
-          {room.name}
-        </button></h1>
-        {exit}
-        <div id="room-info-details" hidden={!infoOpen}>
+      <aside aria-label="Información y acciones de la sala" className="study-room-card study-room-info">
+        <h1 ref={heading} tabIndex={-1}>{room.name}</h1>
+        <div id="room-info-details">
           <div className="study-room-badges flex flex-wrap items-center gap-2">
             {owner ? <HostBadge /> : <span className="study-chip">Participante</span>}
             <span role="status" className="study-chip" data-connected={connected}>{connectionLabel}</span>
@@ -263,6 +245,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             <p>ID de la sala: <code>{room.id}</code></p>
             <CopyRoomIdButton roomId={room.id} roomName={room.name} />
           </div>
+          {!permissionOpen && (!local.stream || local.message) && <Button variant="outline" disabled={local.pending}
+            onClick={() => setPermissionOpen(true)}>Configurar dispositivos</Button>}
           <div className="study-room-actions">
             {owner && !joining && <RoomManagementButtons room={room} onAction={(next, trigger) => {
               actionTrigger.current = trigger
@@ -270,6 +254,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             }} />}
           </div>
         </div>
+        {exit}
       </aside>
       <div className="study-room-tabs" role="tablist" aria-label="Zonas de la sala"
         onKeyDown={(event) => {
@@ -306,7 +291,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
               </div>
               {!expanded && <button ref={expandButton} className="study-exit" onClick={toggleExpanded}>Pantalla completa</button>}
             </div>
-            <p className="room-layout-help">Selecciona un recuadro para ver a esa persona en grande.</p>
+            <p className="sr-only">Selecciona un recuadro para ver a esa persona en grande.</p>
             {joining && <div role="status">
               <span className="sr-only">Cargando participantes…</span>
               <div className="study-people-list" aria-hidden="true">
@@ -315,9 +300,6 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             </div>}
             {!joining && !connected && <p className="text-sm text-[#424753]">La lista se actualizará cuando vuelva la conexión.</p>}
             {local.message && <Alert title="Revisa tus dispositivos">{local.message} Puedes seguir usando el chat.</Alert>}
-            {!permissionOpen && (!local.stream || local.message) && <Button variant="outline" disabled={local.pending} onClick={() => setPermissionOpen(true)}>
-              {local.pending ? 'Pidiendo permiso…' : 'Configurar cámara y micrófono'}
-            </Button>}
             {!joining && <ul aria-label="Participantes en la sala" className="av-grid" data-layout={layout}>
               {people.map(person => {
                 const own = person.uid === viewer.uid
@@ -328,10 +310,6 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
                   stream={own ? local.stream : peer?.stream} media={own ? local.state : peer?.media ?? mediaOff}
                   status={peer?.status} pending={local.pending} toggle={local.toggle}/>
               })}
-              {connected && !expanded && <li className="av-invite">
-                <span>Invitar a la sala</span>
-                <CopyRoomIdButton roomId={room.id} roomName={room.name}/>
-              </li>}
             </ul>}
           </section>
         </div>
