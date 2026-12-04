@@ -21,9 +21,7 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
   status?: RemotePeer['status']
 }) {
   const video = useRef<HTMLVideoElement>(null)
-  const [frame, setFrame] = useState<{ orientation: 'portrait' | 'landscape' | 'square'; shortSide: number }>({
-    orientation: 'landscape', shortSide: 0,
-  })
+  const [orientation, setOrientation] = useState<'portrait' | 'landscape' | 'square'>('landscape')
   const [volume, setVolume] = useState(100)
   const [muted, setMuted] = useState(false)
   const [blocked, setBlocked] = useState(false)
@@ -39,8 +37,7 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
     if (!stream) {
       element.srcObject = null
       setBlocked(false)
-      setFrame(current => current.orientation === 'landscape' && current.shortSide === 0
-        ? current : { orientation: 'landscape', shortSide: 0 })
+      setOrientation('landscape')
       return
     }
     const el: HTMLVideoElement = element
@@ -127,10 +124,7 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
     const el = video.current
     if (!el?.videoWidth || !el.videoHeight) return
     const ratio = el.videoWidth / el.videoHeight
-    const orientation = ratio < 0.9 ? 'portrait' : ratio > 1.1 ? 'landscape' : 'square'
-    const shortSide = Math.min(el.videoWidth, el.videoHeight)
-    setFrame(current => current.orientation === orientation && current.shortSide === shortSide
-      ? current : { orientation, shortSide })
+    setOrientation(ratio < 0.9 ? 'portrait' : ratio > 1.1 ? 'landscape' : 'square')
   }
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
@@ -149,7 +143,7 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
     void el.play().then(() => setBlocked(false)).catch(() => setBlocked(true))
   }
   return <li data-focused={focused}><article className="av-tile" data-speaking={speaking}
-    data-orientation={frame.orientation} data-fit={media.screenEnabled ? 'contain' : 'cover'} aria-label={label}>
+    data-orientation={orientation} data-fit={media.screenEnabled ? 'contain' : 'cover'} aria-label={label}>
     <div className="av-frame">
       <video ref={video} autoPlay playsInline muted={own || muted || silent} aria-hidden="true"
         data-mirror={own && !media.screenEnabled} onLoadedMetadata={measureFrame} onResize={measureFrame}
@@ -157,8 +151,9 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
       {!showVideo && <UserAvatar firstName={person.name} avatar={person.avatar} className="av-avatar"/>}
       {showVideo && (blocked || silent) && !muted && !own && <button type="button" className="av-resume"
         onClick={resumePlayback}>{silent ? 'Activar audio' : 'Reproducir video'}</button>}
-      {showVideo && frame.shortSide > 0 && <span className="av-quality" aria-hidden="true">{frame.shortSide}p</span>}
-      <div className="av-name"><strong>{name}</strong>{host && <HostBadge/>}</div>
+      <div className="av-name"><strong>{name}</strong>{host && <HostBadge/>}
+        {!media.micEnabled && <span className="av-muted" aria-hidden="true"><MediaIcon kind="audio" off/>Silenciado</span>}
+      </div>
       <button type="button" className="av-focus" aria-label={'Mostrar a ' + name + ' en la pantalla principal'}
         aria-pressed={focused} onClick={onFocusPerson}/>
     </div>
@@ -184,15 +179,6 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
           <label><input type="checkbox" checked={muted} onChange={e => setMuted(e.target.checked)}/> Silenciar para mí</label>
         </div>
       </details>}
-      {(['audio', 'video'] as const).map(kind => {
-        const enabled = kind === 'audio' ? media.micEnabled : media.cameraEnabled
-        const device = kind === 'audio' ? 'micrófono' : 'cámara'
-        const state = kind === 'audio' ? (enabled ? 'encendido' : 'apagado') : (enabled ? 'encendida' : 'apagada')
-        return <span key={kind} className="av-control av-device-status" data-active={enabled}
-          role="img" aria-label={device + ' ' + state} title={device + ' ' + state}>
-          <MediaIcon kind={kind} off={!enabled}/>
-        </span>
-      })}
       {own && blocked && <button type="button" className="av-playback" onClick={resumePlayback}>Reproducir audio y video</button>}
     </div>
     {!own && status !== 'connected' && <p role="status" className="av-status">{(status === 'failed' || unavailable) ? 'La conexión con ' + name + ' falló. El chat sigue disponible.' : status === 'retrying' ? 'No pudimos conectar con ' + name + '. Reintentando…' : 'Conectando con ' + name + '…'}</p>}

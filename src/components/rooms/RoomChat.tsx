@@ -6,6 +6,8 @@ import type { PendingMessage, useRoomChat } from '../../hooks/useRoomChat'
 import type { ChatMessage, Participant } from '../../services/roomService'
 
 const MESSAGE_LIMIT = 1000
+/** El contador solo aparece cuando el mensaje se acerca al límite. */
+const COUNTER_FROM = 900
 const sendIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
   <path strokeLinecap="round" strokeLinejoin="round" d="m4 12 16-8-6 16-3-7-7-1Zm7 1 9-9" />
 </svg>
@@ -179,14 +181,15 @@ export function RoomChat({ chat, author, connected, send, visible, onUnreadChang
         </div>}
       </div>
       <form className="study-chat-form" onSubmit={(event) => { event.preventDefault(); submit() }}>
-        <span className={`justify-self-end text-xs ${tooLong ? 'font-semibold text-red-800' : 'text-[#424753]'}`}>
+        {length >= COUNTER_FROM && <span className={`justify-self-end text-xs ${tooLong ? 'font-semibold text-red-800' : 'text-[#424753]'}`}>
           {length} / {MESSAGE_LIMIT}
-        </span>
+        </span>}
         <div className="study-chat-compose">
           <label className="sr-only" htmlFor={inputId}>Escribe un mensaje</label>
           <textarea id={inputId} rows={2} value={text} onChange={(event) => setText(event.target.value)}
             placeholder="Escribe un mensaje"
-            aria-invalid={tooLong} aria-describedby={tooLong ? `${inputId}-error` : !connected ? `${inputId}-connection` : undefined}
+            aria-invalid={tooLong}
+            aria-describedby={[tooLong && `${inputId}-error`, !connected && `${inputId}-connection`, `${inputId}-hint`].filter(Boolean).join(' ')}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
@@ -197,6 +200,7 @@ export function RoomChat({ chat, author, connected, send, visible, onUnreadChang
             <span className="sr-only">Enviar mensaje</span>
           </Button>
         </div>
+        <p id={`${inputId}-hint`} className="study-chat-hint">Enter para enviar · Mayús + Enter para nueva línea</p>
         {tooLong && <p id={`${inputId}-error`} role="alert" className="flex items-start gap-1.5 text-sm font-medium text-red-700">
           <span aria-hidden="true">⚠</span> Tu mensaje supera los 1000 caracteres. Acórtalo para poder enviarlo.
         </p>}

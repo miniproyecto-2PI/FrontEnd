@@ -13,10 +13,11 @@ import { MediaIcon, ParticipantTile } from './ParticipantTile'
 import { useLocalMedia } from '../../hooks/useLocalMedia'
 import { mediaOff } from '../../services/roomMedia'
 import { CopyRoomIdButton } from './CopyRoomIdButton'
-import { ManageRoomDialog, RoomManagementButtons } from './ManageRoomDialog'
+import { ManageRoomDialog } from './ManageRoomDialog'
 import type { ManageRoomAction } from './ManageRoomDialog'
 import { RoomChat } from './RoomChat'
 import { RoomCreatedNotice } from './RoomCreatedNotice'
+import { RoomMenu } from './RoomMenu'
 import { useAnnouncer } from '../ui/LiveAnnouncer'
 
 const desktopQuery = '(min-width: 768px)'
@@ -34,13 +35,19 @@ const chatIcon = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 
 const moreIcon = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
   <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
 </svg>
-const helpIcon = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-  <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.5-12a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7m0 4h.01" />
-</svg>
+const icon = (path: string, extra = '') => <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+  stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={extra}><path d={path} /></svg>
+const layoutIcon = icon('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z')
+const enterFullscreenIcon = icon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5')
+const exitFullscreenIcon = icon('M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6')
+const helpIcon = icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.5-12a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7m0 4h.01')
+const peopleIcon = icon('M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1m7-9a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 9v-1a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8')
+const manageIcon = icon('M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4')
+const editIcon = icon('M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Zm9.5-13.5 4 4', 'room-more-icon')
+const deleteIcon = icon('M5 7h14M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3', 'room-more-icon')
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
 const modKey = isMac ? '⌘' : 'Ctrl'
-/** Atajos con modificador (WCAG 2.1.4): los mismos que usan otras apps de videollamada. */
+/** Atajos con modificador (WCAG 2.1.4): mismos que usan otras apps de videollamada. */
 const shortcuts = {
   audio: { keys: 'Control+D Meta+D', label: `${modKey} + D` },
   video: { keys: 'Control+E Meta+E', label: `${modKey} + E` },
@@ -83,10 +90,13 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const [unread, setUnread] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const actionTrigger = useRef<HTMLElement>(null)
-  const moreMenu = useRef<HTMLDetailsElement>(null)
   const moreSummary = useRef<HTMLElement>(null)
+  const manageSummary = useRef<HTMLElement>(null)
+  const fullscreenButton = useRef<HTMLButtonElement>(null)
   const helpButton = useRef<HTMLButtonElement>(null)
+  const helpReturn = useRef<HTMLElement | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [aloneDismissed, setAloneDismissed] = useState(false)
   const announce = useAnnouncer()
   const desktop = useSyncExternalStore(subscribeToLayout, () => window.matchMedia(desktopQuery).matches)
   const owner = Boolean(viewer.uid) && viewer.uid === room.ownerId
@@ -155,10 +165,14 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     return () => window.clearTimeout(timer)
   }, [chatVisible, chatMounted])
 
-  function closeMoreMenu() {
-    if (!moreMenu.current?.open) return
-    moreMenu.current.open = false
-    moreSummary.current?.focus()
+  /** Tras entrar o salir de pantalla completa el foco vuelve al control que la cambia. */
+  function focusExpandControl() {
+    requestAnimationFrame(() => (desktop ? fullscreenButton.current : moreSummary.current)?.focus())
+  }
+
+  function openHelp(from: HTMLElement | null) {
+    helpReturn.current = from
+    setHelpOpen(true)
   }
 
   function toggleChat() {
@@ -173,11 +187,10 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     setExpanded(false)
     setSidePanel(null)
     setMobileChatOpen(false)
-    requestAnimationFrame(() => moreSummary.current?.focus())
+    focusExpandControl()
   }
 
   function toggleExpanded() {
-    closeMoreMenu()
     if (expanded) {
       if (document.fullscreenElement === roomView.current) void document.exitFullscreen().catch(closeExpanded)
       else closeExpanded()
@@ -186,7 +199,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     setExpanded(true)
     // Keep the viewport layout on browsers that do not support element fullscreen.
     void roomView.current?.requestFullscreen?.().catch(() => {})
-    requestAnimationFrame(() => moreSummary.current?.focus())
+    focusExpandControl()
   }
 
   useEffect(() => {
@@ -236,19 +249,12 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     else setMobileChatOpen(true)
   }
 
-  // Atajos de teclado: el listener se registra una vez y lee las acciones
-  // vigentes desde una ref.
+  // Atajos de teclado: se leen las acciones vigentes desde una ref para
+  // registrar el listener una sola vez.
   const shortcutActions = useRef({ media: (_kind: 'audio' | 'video') => {}, chat: () => {} })
-  // Con un atajo el foco no está en el botón, así que el lector no oye el
-  // cambio: se anuncia el nuevo estado cuando llega.
-  const announceMedia = useRef(false)
   useLayoutEffect(() => {
     shortcutActions.current = {
-      media: (kind) => {
-        if (local.pending || removed) return
-        announceMedia.current = true
-        local.toggle(kind)
-      },
+      media: (kind) => { if (!local.pending && !removed) local.toggle(kind) },
       chat: () => {
         if (removed) return
         announce(chatVisible ? 'Chat cerrado' : 'Chat abierto')
@@ -273,18 +279,21 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     document.addEventListener('keydown', onShortcut)
     return () => document.removeEventListener('keydown', onShortcut)
   }, [])
-  const mediaSeen = useRef(local.state)
+
+  // El texto del botón cambia («Micrófono» → «Silenciado»), pero los lectores
+  // no siempre lo releen: se anuncia el nuevo estado, venga del botón o de un atajo.
+  const mediaSeen = useRef<{ mic: boolean; cam: boolean } | null>(null)
   useEffect(() => {
-    const previous = mediaSeen.current
     const { micEnabled: mic, cameraEnabled: cam } = local.state
-    mediaSeen.current = local.state
-    if (!announceMedia.current || (previous.micEnabled === mic && previous.cameraEnabled === cam)) return
-    announceMedia.current = false
-    announce([
-      previous.micEnabled !== mic && (mic ? 'Micrófono encendido' : 'Micrófono apagado'),
-      previous.cameraEnabled !== cam && (cam ? 'Cámara encendida' : 'Cámara apagada'),
-    ].filter(Boolean).join('. '))
-  }, [local.state, announce])
+    const previous = mediaSeen.current
+    mediaSeen.current = { mic, cam }
+    if (!previous || removed) return
+    const changes = [
+      previous.mic !== mic && (mic ? 'Micrófono encendido' : 'Micrófono apagado'),
+      previous.cam !== cam && (cam ? 'Cámara encendida' : 'Cámara apagada'),
+    ].filter(Boolean)
+    if (changes.length) announce(changes.join('. '))
+  }, [local.state, removed, announce])
 
   useEffect(() => { heading.current?.focus() }, [])
   useEffect(() => { document.title = `Sala ${room.name} | Estudiemos` }, [room.name])
@@ -350,11 +359,16 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   }[realtime.connection]
 
   const joining = realtime.connection === 'joining'
-  const exit = <Link className="study-exit room-leave gap-2" to="/panel" state={{ roomNotice: 'Saliste de la sala', roomNoticeName: room.name }}>
-    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+  const layoutItems = (close: () => void) => layoutOptions.map(([mode, label]) => (
+    <button key={mode} type="button" role="menuitemradio" aria-checked={layout === mode}
+      className="room-more-option" onClick={() => { setLayout(mode); close() }}>{label}</button>
+  ))
+  const exit = <Link className="study-exit room-control room-leave" to="/panel" aria-label="Salir de la sala"
+    state={{ roomNotice: 'Saliste de la sala', roomNoticeName: room.name }}>
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
       <path strokeLinecap="round" strokeLinejoin="round" d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4m5-4 5-5-5-5m5 5H8" />
     </svg>
-    Salir de la sala
+    <span>Salir</span>
   </Link>
 
   return (
@@ -384,15 +398,27 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
           </div>
         </div>
         <div className="room-header-actions">
-          <CopyRoomIdButton roomId={room.id} roomName={room.name} showId />
+          <div className="room-code">
+            <span className="room-code-label">ID de la sala</span>
+            <code className="room-code-value">{room.id}</code>
+            <CopyRoomIdButton roomId={room.id} roomName={room.name} />
+          </div>
           {!expanded && !permissionOpen && (!local.stream || local.message) && <Button variant="outline" disabled={local.pending}
             onClick={() => setPermissionOpen(true)}>Configurar dispositivos</Button>}
-          {!expanded && <div className="study-room-actions">
-            {owner && !joining && <RoomManagementButtons room={room} onAction={(next, trigger) => {
-              actionTrigger.current = trigger
-              setAction(next)
-            }} />}
-          </div>}
+          {!expanded && owner && !joining && <RoomMenu label={<span>Gestionar sala</span>} icon={manageIcon}
+            menuLabel="Gestionar sala" placement="down" summaryRef={manageSummary} summaryClassName="room-manage-trigger">
+            {(close) => <>
+              <button type="button" role="menuitem" aria-haspopup="dialog" className="room-more-option room-more-action"
+                onClick={() => { close(); actionTrigger.current = manageSummary.current; setAction({ kind: 'edit', room }) }}>
+                {editIcon}Editar nombre
+              </button>
+              <span className="room-more-separator" role="presentation" />
+              <button type="button" role="menuitem" aria-haspopup="dialog" className="room-more-option room-more-action room-more-danger"
+                onClick={() => { close(); actionTrigger.current = manageSummary.current; setAction({ kind: 'delete', room }) }}>
+                {deleteIcon}Eliminar sala…
+              </button>
+            </>}
+          </RoomMenu>}
         </div>
       </header>
       <div className="study-room-workspace" data-panel={workspacePanel}>
@@ -414,6 +440,11 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
           <section className="study-room-card study-participants" aria-labelledby="room-people-heading">
             <div className="room-view-tools"><h2 id="room-people-heading">Participantes {connected && <span className="study-chip">{realtime.participants.length}</span>}</h2></div>
             <p className="sr-only">Selecciona un recuadro para ver a esa persona en grande.</p>
+            {connected && people.length === 1 && !aloneDismissed && !showCreatedNotice && !permissionOpen &&
+              <Alert variant="info" title="Solo estás tú en la sala" className="room-alone"
+                action={<CopyRoomIdButton roomId={room.id} roomName={room.name} />} onDismiss={() => setAloneDismissed(true)}>
+                Comparte el ID <strong className="font-mono tracking-wider">{room.id}</strong> para que tu grupo se una.
+              </Alert>}
             {joining && <div role="status">
               <span className="sr-only">Cargando participantes…</span>
               <div className="study-people-list" aria-hidden="true">
@@ -450,82 +481,56 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
       <nav className="room-stage-controls" aria-label="Controles de la sala">
         {(['audio', 'video'] as const).map(kind => {
           const enabled = kind === 'audio' ? local.state.micEnabled : local.state.cameraEnabled
-          const device = kind === 'audio' ? 'Micrófono' : 'Cámara'
-          return <button key={kind} type="button" className="study-exit room-media-toggle" aria-label={device}
-            aria-pressed={enabled} title={`${enabled ? 'Desactivar' : 'Activar'} ${device.toLowerCase()} (${shortcuts[kind].label})`}
-            aria-keyshortcuts={shortcuts[kind].keys}
+          const text = kind === 'audio' ? (enabled ? 'Micrófono' : 'Silenciado') : (enabled ? 'Cámara' : 'Cámara apagada')
+          const action = `${enabled ? 'Desactivar' : 'Activar'} ${kind === 'audio' ? 'micrófono' : 'cámara'}`
+          return <button key={kind} type="button" className="study-exit room-control" data-state={enabled ? 'on' : 'off'}
+            title={`${action} (${shortcuts[kind].label})`} aria-keyshortcuts={shortcuts[kind].keys}
             disabled={local.pending} onClick={() => local.toggle(kind)}>
-            <MediaIcon kind={kind} off={!enabled}/>
+            <MediaIcon kind={kind} off={!enabled}/><span>{text}</span>
           </button>
         })}
-        <button ref={chatToggle} type="button" className="study-exit room-chat-toggle" aria-controls="room-chat-panel" aria-pressed={chatVisible}
+        <span className="room-controls-sep" aria-hidden="true" />
+        <button ref={chatToggle} type="button" className="study-exit room-control room-chat-toggle" aria-controls="room-chat-panel" aria-pressed={chatVisible}
           aria-label={unread > 0 ? `Chat, ${unread} ${unread === 1 ? 'mensaje sin leer' : 'mensajes sin leer'}` : 'Chat'}
           title={`Abrir o cerrar el chat (${shortcuts.chat.label})`} aria-keyshortcuts={shortcuts.chat.keys}
           onClick={toggleChat}>
           {chatIcon}<span>Chat</span>
           {unread > 0 && <span className="room-unread" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
         </button>
-        <details ref={moreMenu} className="room-more"
-          onToggle={(event) => {
-            if (!event.currentTarget.open) return
-            const first = event.currentTarget.querySelector<HTMLElement>('[role^=menuitem]')
-            requestAnimationFrame(() => first?.focus())
-          }}
-          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && event.currentTarget.open) {
-              event.preventDefault()
-              event.stopPropagation()
-              event.currentTarget.open = false
-              moreSummary.current?.focus()
-            }
-          }}>
-          <summary ref={moreSummary} className="study-exit room-more-trigger" aria-label="Más opciones de la sala" title="Más opciones">
-            {moreIcon}
-          </summary>
-          <div className="room-more-panel" role="menu" aria-label="Más opciones de la sala"
-            onKeyDown={(event) => {
-              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-              const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role^=menuitem]'))
-              if (!items.length) return
-              event.preventDefault()
-              const index = items.indexOf(document.activeElement as HTMLElement)
-              const next = event.key === 'Home' ? 0
-                : event.key === 'End' ? items.length - 1
-                : event.key === 'ArrowDown' ? (index < 0 ? 0 : (index + 1) % items.length)
-                : (index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length)
-              items[next].focus()
-            }}>
+        {desktop ? <>
+          <RoomMenu label={<span>Diseño</span>} icon={layoutIcon} menuLabel="Diseño de la vista" summaryClassName="room-control">
+            {layoutItems}
+          </RoomMenu>
+          <button ref={fullscreenButton} type="button" className="study-exit room-control" onClick={toggleExpanded}>
+            {expanded ? exitFullscreenIcon : enterFullscreenIcon}<span>{expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}</span>
+          </button>
+          <button ref={helpButton} type="button" className="study-exit room-control" aria-haspopup="dialog"
+            onClick={() => openHelp(helpButton.current)}>{helpIcon}<span>Ayuda</span></button>
+        </> : <RoomMenu label={<span>Más</span>} icon={moreIcon} menuLabel="Más opciones de la sala" summaryRef={moreSummary}
+          summaryClassName="room-control">
+          {(close) => <>
             <p className="room-more-label">Diseño</p>
-            {layoutOptions.map(([mode, label]) => (
-              <button key={mode} type="button" role="menuitemradio" aria-checked={layout === mode}
-                className="room-more-option" onClick={() => { setLayout(mode); closeMoreMenu() }}>{label}</button>
-            ))}
+            {layoutItems(close)}
             <span className="room-more-separator" role="presentation" />
             <button type="button" role="menuitem" className="room-more-option room-more-action"
-              onClick={toggleExpanded}>
-              <svg className="room-more-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"
-                fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                {expanded
-                  ? <path d="M9 3H3v6m18 0V3h-6M3 15v6h6m12-6v6h-6" />
-                  : <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />}
-              </svg>
-              {expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}
+              onClick={() => { close(); toggleExpanded() }}>
+              {expanded ? exitFullscreenIcon : enterFullscreenIcon}{expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}
             </button>
-          </div>
-        </details>
-        <button ref={helpButton} type="button" className="study-exit room-media-toggle" aria-label="Ayuda"
-          aria-haspopup="dialog" title="Ayuda y atajos de teclado" onClick={() => setHelpOpen(true)}>{helpIcon}</button>
-        {expanded && <button type="button" className="study-exit" aria-pressed={sidePanel === 'people'}
-          onClick={() => setSidePanel(sidePanel === 'people' ? null : 'people')}>Participantes ({people.length})</button>}
+            <button type="button" role="menuitem" aria-haspopup="dialog" className="room-more-option room-more-action"
+              onClick={() => { close(); openHelp(moreSummary.current) }}>{helpIcon}Ayuda</button>
+          </>}
+        </RoomMenu>}
+        {expanded && <button type="button" className="study-exit room-control" aria-pressed={sidePanel === 'people'}
+          onClick={() => setSidePanel(sidePanel === 'people' ? null : 'people')}>{peopleIcon}<span>Participantes ({people.length})</span></button>}
+        <span className="room-controls-sep" aria-hidden="true" />
         {exit}
       </nav>
-      <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title="Ayuda de la sala" returnFocusRef={helpButton} closeOnBackdrop>
+      <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title="Ayuda de la sala" returnFocusRef={helpReturn} closeOnBackdrop>
         <div className="room-help">
           <h3>Invita a tu grupo</h3>
           <p>Comparte el ID de la sala. Tu grupo lo escribe en su panel, en «ID de la sala para unirte».</p>
-          <div className="room-help-code">
-            <code>{room.id}</code>
+          <div className="room-code">
+            <code className="room-code-value">{room.id}</code>
             <CopyRoomIdButton roomId={room.id} roomName={room.name} />
           </div>
           <h3>Atajos de teclado</h3>
