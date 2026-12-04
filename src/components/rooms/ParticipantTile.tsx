@@ -1,5 +1,6 @@
 import './ParticipantTile.css'
 import { useEffect, useRef, useState } from 'react'
+import { useSpeakingIndicator } from '../../hooks/useSpeakingIndicator'
 import type { Participant } from '../../services/roomService'
 import type { MediaState, RemotePeer } from '../../services/roomMedia'
 import { UserAvatar } from '../ui/UserAvatar'
@@ -23,6 +24,7 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
   const [volume, setVolume] = useState(100)
   const [muted, setMuted] = useState(false)
   const [blocked, setBlocked] = useState(false)
+  const speaking = useSpeakingIndicator(stream, media.micEnabled && (own || status === 'connected'))
   useEffect(() => {
     const el = video.current
     if (!el) return
@@ -46,7 +48,7 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
   function resumePlayback() {
     void video.current?.play().then(() => setBlocked(false)).catch(() => setBlocked(true))
   }
-  return <li data-focused={focused}><article className="av-tile" aria-label={label}>
+  return <li data-focused={focused}><article className="av-tile" data-speaking={speaking} aria-label={label}>
     <div className="av-frame">
       <video ref={video} autoPlay playsInline muted={own || muted} aria-hidden="true" style={{ opacity: showVideo ? 1 : 0 }} />
       {!showVideo && <UserAvatar firstName={person.name} avatar={person.avatar} className="av-avatar"/>}

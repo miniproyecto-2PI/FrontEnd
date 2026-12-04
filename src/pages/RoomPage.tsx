@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/ui/Button'
 import { StudyRoom } from '../components/rooms/StudyRoom'
@@ -26,12 +26,20 @@ export function RoomPage() {
 
 function RoomPageContent({ roomId }: { roomId: string }) {
   const location = useLocation()
+  const navigate = useNavigate()
   const { user } = useAuth()
   const justCreated = Boolean((location.state as { created?: boolean } | null)?.created)
   const main = useRef<HTMLElement>(null)
 
   const [state, setState] = useState<RoomState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    if (justCreated && state.status === 'ready' && user) {
+      const { pathname, search, hash } = location
+      navigate({ pathname, search, hash }, { replace: true, state: null })
+    }
+  }, [justCreated, state.status, user, location, navigate])
 
   useEffect(() => {
     if (normalizeRoomCode(roomId) !== roomId) {

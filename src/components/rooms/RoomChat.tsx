@@ -144,13 +144,13 @@ export function RoomChat({ chat, author, connected, send, visible }: {
         </div>}
       </div>
       <form className="study-chat-form" onSubmit={(event) => { event.preventDefault(); submit() }}>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <label className="font-semibold" htmlFor={inputId}>Escribe un mensaje</label>
-          <span className={tooLong ? 'font-semibold text-red-800' : 'text-[#424753]'}>{length} / {MESSAGE_LIMIT}</span>
-        </div>
+        <span className={`justify-self-end text-xs ${tooLong ? 'font-semibold text-red-800' : 'text-[#424753]'}`}>
+          {length} / {MESSAGE_LIMIT}
+        </span>
         <div className="study-chat-compose">
+          <label className="sr-only" htmlFor={inputId}>Escribe un mensaje</label>
           <textarea id={inputId} rows={2} value={text} onChange={(event) => setText(event.target.value)}
-            placeholder="Comparte una idea o pregunta con la sala…"
+            placeholder="Escribe un mensaje"
             aria-invalid={tooLong} aria-describedby={tooLong ? `${inputId}-error` : !connected ? `${inputId}-connection` : undefined}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
