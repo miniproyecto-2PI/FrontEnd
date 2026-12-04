@@ -418,6 +418,7 @@ html:has(.room-session[data-expanded=true]), body:has(.room-session[data-expande
 
 /* Size the active room between the site's header and footer. */
 #root:has(.room-session) { height: 100dvh; }
+#root:has(.room-session) > .site-footer { display: none; }
 #root > main:has(.room-session) { flex: 1 1 0; min-height: 0; padding: clamp(.4rem, 1.4vw, 1.25rem); }
 main:has(.room-session) > div { width: 100%; max-width: 90rem; height: 100%; margin-inline: auto; }
 .room-session[data-expanded=false] { min-height: 0; height: 100%; }
@@ -464,5 +465,4 @@ main:has(.room-session) > div { width: 100%; max-width: 90rem; height: 100%; mar
   .study-room-actions > div { display: flex; flex-wrap: wrap; }
   .room-view-tools { gap: .3rem; }
   .room-view-tools .study-exit { padding-inline: .5rem; }
-  #root:has(.room-session) .footer-inner { min-height: auto; padding-block: .4rem; gap: .3rem; }
 }

@@ -63,6 +63,9 @@ export function ParticipantTile({ person, own, host, stream, media, status, togg
     }}>
       <summary aria-label={'Opciones de ' + name} title={'Opciones de ' + name}><span aria-hidden="true">⋮</span></summary>
       <div className="av-options-panel">
+        {blocked && <button type="button" onClick={() => {
+          void video.current?.play().then(() => setBlocked(false)).catch(() => setBlocked(true))
+        }}>Reproducir audio y video</button>}
         {own ? (['audio', 'video'] as const).map(kind => {
           const enabled = kind === 'audio' ? media.micEnabled : media.cameraEnabled
           const device = kind === 'audio' ? 'micrófono' : 'cámara'
@@ -78,6 +81,5 @@ export function ParticipantTile({ person, own, host, stream, media, status, togg
       </div>
     </details>
     {!own && status !== 'connected' && <p role="status" className="av-status">{(status === 'failed' || unavailable) ? 'La conexión con ' + name + ' falló. El chat sigue disponible.' : status === 'retrying' ? 'No pudimos conectar con ' + name + '. Reintentando…' : 'Conectando con ' + name + '…'}</p>}
-    {blocked && <button type="button" className="study-exit" onClick={() => { void video.current?.play().then(() => setBlocked(false)).catch(() => setBlocked(true)) }}>Reproducir audio y video</button>}
   </article></li>
 }
