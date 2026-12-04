@@ -198,7 +198,16 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
         if (kind === 'video') preferEfficientCodecs(transceiver)
       }
     }
-    pc.ontrack = ({ track }) => { remote.stream.addTrack(track); publish() }
+    pc.ontrack = ({ track }) => {
+      // Keep a single track per kind. When a peer replaces its camera the
+      // browser can add a second video track and the <video> element may keep
+      // rendering the old (ended) one, which looks like a solid-colored box.
+      for (const current of remote.stream.getTracks()) {
+        if (current.kind === track.kind && current !== track) remote.stream.removeTrack(current)
+      }
+      remote.stream.addTrack(track)
+      publish()
+    }
     pc.onicecandidate = ({ candidate }) => {
       if (candidate && socket.connected) socket.emit('webrtc:ice-candidate', { roomId, to: peer.peerId, candidate: candidate.toJSON() })
     }
