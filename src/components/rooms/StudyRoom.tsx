@@ -92,7 +92,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const expandButton = useRef<HTMLButtonElement>(null)
   const collapseButton = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const [layout, setLayout] = useState<'focus' | 'mosaic'>('focus')
+  const [layout, setLayout] = useState<'auto' | 'focus' | 'mosaic' | 'portrait'>('auto')
+  const effectiveLayout = layout === 'auto' ? (people.length <= 2 ? 'focus' : 'mosaic') : layout
   const [sidePanel, setSidePanel] = useState<'chat' | 'people' | null>(null)
   const chatVisible = expanded ? sidePanel === 'chat' : desktop ? desktopChatOpen : tab === 'chat'
 
@@ -293,8 +294,10 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
           <section className="study-room-card study-participants" aria-labelledby="room-people-heading">
             <div className="room-view-tools"><h2 id="room-people-heading">Participantes {connected && <span className="study-chip">{realtime.participants.length}</span>}</h2>
               <div className="room-layout-switch" role="group" aria-label="Distribución de participantes">
+                <button type="button" aria-pressed={layout === 'auto'} onClick={() => setLayout('auto')}>Auto</button>
                 <button type="button" aria-pressed={layout === 'focus'} onClick={() => setLayout('focus')}>Foco</button>
                 <button type="button" aria-pressed={layout === 'mosaic'} onClick={() => setLayout('mosaic')}>Mosaico</button>
+                <button type="button" aria-pressed={layout === 'portrait'} onClick={() => setLayout('portrait')}>Retrato</button>
               </div>
               {!expanded && <button ref={expandButton} className="study-exit" onClick={toggleExpanded}>Pantalla completa</button>}
             </div>
@@ -306,14 +309,14 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
               </div>
             </div>}
             {!joining && !connected && <p className="text-sm text-[#424753]">La lista se actualizará cuando vuelva la conexión.</p>}
-            {!joining && <ul aria-label="Participantes en la sala" className="av-grid" data-layout={layout}
+            {!joining && <ul aria-label="Participantes en la sala" className="av-grid" data-layout={effectiveLayout}
               style={{ '--room-secondary-rows': Math.max(1, people.length - 1) } as CSSProperties}>
               {people.map(person => {
                 const own = person.uid === viewer.uid
                 const peers = realtime.remotePeers.filter(p => p.uid === person.uid)
                 const peer = peers.find(p => p.media.cameraEnabled || p.media.screenEnabled) ?? peers.find(p => p.media.micEnabled) ?? peers[0]
                 return <ParticipantTile key={person.uid} person={person} own={own} host={person.uid === room.ownerId}
-                  focused={layout === 'focus' && person.uid === focusedUid} onFocusPerson={() => focusPerson(person.uid)}
+                  focused={effectiveLayout === 'focus' && person.uid === focusedUid} onFocusPerson={() => focusPerson(person.uid)}
                   stream={own ? local.stream : peer?.stream} media={own ? local.state : peer?.media ?? mediaOff}
                   status={peer?.status}/>
               })}

@@ -320,6 +320,26 @@
 .room-session :is(.room-view-tools, .room-stage-controls, .room-stage-bar) :focus-visible { outline: 3px solid #0059c6; outline-offset: 2px; }
 .av-grid[data-layout=mosaic] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .av-grid[data-layout=mosaic] .av-frame { height: auto; aspect-ratio: 16 / 10; }
+/* Dynamic mosaic: narrower cells when the feeds are vertical. */
+.room-session .av-grid[data-layout=mosaic]:has(> li > .av-tile[data-orientation=portrait]) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+/* Portrait tiles: vertical mosaic for phone cameras. */
+.room-session .av-grid[data-layout=portrait] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 13rem));
+  grid-auto-rows: auto;
+  justify-content: center;
+  align-content: center;
+  overflow: auto;
+}
+.room-session .av-grid[data-layout=portrait] > li { align-self: start; }
+.room-session .av-grid[data-layout=portrait] .av-tile { height: auto; }
+.room-session .av-grid[data-layout=portrait] .av-frame {
+  flex: none;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  max-height: min(70dvh, 32rem);
+}
 
 .room-session[data-expanded=true] {
   position: fixed; inset: 0; z-index: 60; width: 100%; height: 100dvh;
@@ -365,6 +385,10 @@
 }
 .room-session .av-grid[data-layout=focus]:has(> [data-focused=false]) {
   grid-template-columns: minmax(0, 1fr) clamp(7.25rem, 25%, 15rem);
+}
+/* Keep the side strip vertical when the secondary feeds are portrait. */
+.room-session .av-grid[data-layout=focus]:has(> [data-focused=false] .av-tile[data-orientation=portrait]) {
+  grid-template-columns: minmax(0, 1fr) clamp(6.5rem, 18%, 11rem);
 }
 .av-grid[data-layout=focus] > [data-focused=true] {
   grid-column: 1;

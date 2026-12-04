@@ -15,8 +15,102 @@ interface Link {
   queue: Promise<void>
   timer?: number
   retried: boolean
+  bitrate?: number
+  adapting?: boolean
+  qualityTimer?: number
 }
 export const mediaOff: MediaState = { micEnabled: false, cameraEnabled: false }
+
+const MIN_VIDEO_BITRATE = 180_000
+const MAX_VIDEO_BITRATE = 2_800_000
+// Efficient codecs first: VP9/AV1 compress better at the same bitrate and can
+// use temporal scalability, which is the SVC-style layer we can exploit in a
+// peer-to-peer mesh (full simulcast needs an SFU that selects layers).
+const CODEC_PRIORITY = ['video/VP9', 'video/AV1', 'video/VP8', 'video/H264']
+
+function preferEfficientCodecs(transceiver: RTCRtpTransceiver | null | undefined) {
+  if (!transceiver || typeof transceiver.setCodecPreferences !== 'function') return
+  if (typeof RTCRtpSender === 'undefined' || typeof RTCRtpSender.getCapabilities !== 'function') return
+  const codecs = RTCRtpSender.getCapabilities('video')?.codecs
+  if (!codecs?.length) return
+  // RTX codecs must stay next to their base codec or browsers reject the list.
+  const groups: RTCRtpCodec[][] = []
+  for (const codec of codecs) {
+    if (codec.mimeType === 'video/rtx' && groups.length) groups[groups.length - 1].push(codec)
+    else groups.push([codec])
+  }
+  const rank = (mimeType: string) => {
+    const index = CODEC_PRIORITY.indexOf(mimeType)
+    return index === -1 ? CODEC_PRIORITY.length : index
+  }
+  const ordered = [...groups].sort((a, b) => rank(a[0].mimeType) - rank(b[0].mimeType)).flat()
+  try { transceiver.setCodecPreferences(ordered) } catch { /* Keep the browser order. */ }
+}
+
+function videoBitrateFor(track: MediaStreamTrack) {
+  const settings = typeof track.getSettings === 'function' ? track.getSettings() : {}
+  const { width = 1280, height = 720, frameRate = 30 } = settings
+  const fps = Math.min(frameRate, 30)
+  return Math.round(Math.min(MAX_VIDEO_BITRATE, Math.max(MIN_VIDEO_BITRATE, width * height * fps * 0.075)))
+}
+
+function videoSender(pc: RTCPeerConnection) {
+  return pc.getTransceivers().find(transceiver => transceiver.sender?.track?.kind === 'video')?.sender
+}
+
+async function applyBitrate(link: Link, bitrate: number) {
+  const sender = videoSender(link.pc)
+  if (!sender || typeof sender.getParameters !== 'function') return
+  const parameters = sender.getParameters()
+  if (!parameters.encodings?.length) return
+  const encoding = parameters.encodings[0]
+  if (Math.abs((encoding.maxBitrate ?? 0) - bitrate) < bitrate * 0.12) return
+  encoding.maxBitrate = bitrate
+  parameters.degradationPreference = 'balanced'
+  try { await sender.setParameters(parameters) } catch { /* Renegotiation in progress. */ }
+}
+
+async function adaptBitrate(link: Link) {
+  if (link.adapting || link.pc.connectionState !== 'connected' || typeof link.pc.getStats !== 'function') return
+  const sender = videoSender(link.pc)
+  if (!sender?.track) return
+  link.adapting = true
+  try {
+    const reports = await link.pc.getStats()
+    let available = 0
+    let loss = 0
+    reports.forEach(report => {
+      if (report.type === 'candidate-pair' && report.state === 'succeeded'
+        && typeof report.availableOutgoingBitrate === 'number') {
+        available = Math.max(available, report.availableOutgoingBitrate)
+      }
+      if (report.type === 'remote-inbound-rtp' && report.kind === 'video'
+        && typeof report.fractionLost === 'number') {
+        loss = Math.max(loss, report.fractionLost)
+      }
+    })
+    const base = videoBitrateFor(sender.track)
+    let next = link.bitrate ?? base
+    // Adaptive bitrate: drop fast on loss, climb slowly when there is headroom.
+    if (loss > 0.06) next *= 0.65
+    else if (loss < 0.02 && available > next * 1.4) next = Math.min(base, next * 1.25)
+    if (available > 0) next = Math.min(next, available * 0.85)
+    next = Math.round(Math.min(base, Math.max(MIN_VIDEO_BITRATE, next)))
+    link.bitrate = next
+    await applyBitrate(link, next)
+  } catch { /* Quality metrics are best effort. */ }
+  finally { link.adapting = false }
+}
+
+function watchQuality(link: Link) {
+  if (link.qualityTimer || typeof window.setInterval !== 'function') return
+  link.qualityTimer = window.setInterval(() => { void adaptBitrate(link) }, 4000)
+  const track = videoSender(link.pc)?.track
+  if (track) {
+    link.bitrate = videoBitrateFor(track)
+    void applyBitrate(link, link.bitrate)
+  }
+}
 
 function isMediaState(value: unknown): value is MediaState {
   return typeof value === 'object' && value !== null
@@ -37,6 +131,7 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
     if (!link) return
     links.delete(id)
     clearTimeout(link.timer)
+    clearInterval(link.qualityTimer)
     link.pc.close()
     publish()
   }
@@ -99,7 +194,8 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
     if (initiator) {
       for (const kind of ['audio', 'video']) {
         const track = stream?.getTracks().find(t => t.kind === kind && t.readyState !== 'ended')
-        pc.addTransceiver(track ?? kind, { direction: 'sendrecv' })
+        const transceiver = pc.addTransceiver(track ?? kind, { direction: 'sendrecv' })
+        if (kind === 'video') preferEfficientCodecs(transceiver)
       }
     }
     pc.ontrack = ({ track }) => { remote.stream.addTrack(track); publish() }
@@ -112,6 +208,7 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
         clearTimeout(link.timer)
         remote.status = 'connected'
         link.retried = false
+        watchQuality(link)
       } else if (['disconnected', 'failed'].includes(pc.connectionState)) {
         remote.status = 'retrying'
         deadline(link)
@@ -155,6 +252,7 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
         if (type === 'offer') {
           for (const transceiver of pc.getTransceivers()) {
             transceiver.direction = 'sendrecv'
+            if (transceiver.receiver.track.kind === 'video') preferEfficientCodecs(transceiver)
             const track = stream?.getTracks().find(t => t.kind === transceiver.receiver.track.kind)
             if (track) await transceiver.sender.replaceTrack(track)
           }
@@ -169,6 +267,8 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
     setLocal(next: MediaStream | null, state: MediaState) {
       stream = next
       media = state
+      next?.getTracks().filter(track => track.kind === 'video')
+        .forEach(track => { track.contentHint = state.screenEnabled ? 'detail' : 'motion' })
       if (joined && socket.connected) socket.emit('room:media-state', { roomId, media })
       for (const link of links.values()) run(link, async () => {
         if (link.stateChannel?.readyState === 'open') link.stateChannel.send(JSON.stringify(state))

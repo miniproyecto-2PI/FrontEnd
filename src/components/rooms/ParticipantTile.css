@@ -8,7 +8,18 @@
 .av-tile[data-speaking=true] { outline: 3px solid #0059c6; outline-offset: -1px; }
 .av-frame { height: 7rem; display: grid; place-items: center; position: relative; overflow: hidden; border-radius: inherit; }
 [data-focused=true] .av-frame { height: auto; aspect-ratio: 16 / 9; }
-.av-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0b2540; }
+.av-frame video {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  /* Automatic framing: fill the tile and keep the face area visible. */
+  object-fit: cover; object-position: center 30%; background: #0b2540;
+}
+.av-tile[data-fit=contain] .av-frame video { object-fit: contain; object-position: center; }
+.av-frame video[data-mirror=true] { transform: scaleX(-1); }
+.av-quality {
+  position: absolute; top: .4rem; left: .4rem; z-index: 1; pointer-events: none;
+  padding: .1rem .35rem; border-radius: .3rem; background: #001e2db3;
+  color: white; font-size: .65rem; font-weight: 700; letter-spacing: .02em;
+}
 .av-avatar { width: clamp(3rem, 9vw, 6rem); height: auto; aspect-ratio: 1; }
 .av-focus { position: absolute; inset: 0; border-radius: inherit; cursor: pointer; }
 .av-name { position: absolute; inset: auto .5rem .45rem; display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; font-size: .9rem; }
