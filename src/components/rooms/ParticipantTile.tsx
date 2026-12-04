@@ -27,17 +27,99 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
   const [volume, setVolume] = useState(100)
   const [muted, setMuted] = useState(false)
   const [blocked, setBlocked] = useState(false)
+  // Mobile browsers refuse to autoplay remote video with audio until the page
+  // gets a user gesture. When that happens we start the feed muted so it keeps
+  // rendering, then restore sound on the next tap.
+  const [silent, setSilent] = useState(false)
   const speaking = useSpeakingIndicator(stream, media.micEnabled && (own || status === 'connected'))
+  const showVideo = Boolean((media.cameraEnabled || media.screenEnabled) && stream && (own || status === 'connected'))
   useEffect(() => {
+    const element = video.current
+    if (!element) return
+    if (!stream) {
+      element.srcObject = null
+      setBlocked(false)
+      setFrame(current => current.orientation === 'landscape' && current.shortSide === 0
+        ? current : { orientation: 'landscape', shortSide: 0 })
+      return
+    }
+    const el: HTMLVideoElement = element
+    const mediaStream: MediaStream = stream
+    let active = true
+    // Re-attach and resume whenever the stream gains or loses tracks. Some
+    // browsers pause the feed when a track is replaced or the tile is hidden,
+    // which used to leave a solid-colored box behind.
+    function resume() {
+      if (!active) return
+      if (el.srcObject !== mediaStream) el.srcObject = mediaStream
+      void el.play().then(() => { if (active) setBlocked(false) }).catch((error: unknown) => {
+        if (!active) return
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          if (!el.muted) {
+            // Autoplay with audio was rejected: play muted so the image is
+            // visible and restore the sound on the next user gesture.
+            setSilent(true)
+            el.muted = true
+            void el.play().then(() => { if (active) setBlocked(true) }).catch(() => {})
+          } else setBlocked(true)
+        }
+      })
+    }
+    resume()
+    mediaStream.addEventListener('addtrack', resume)
+    mediaStream.addEventListener('removetrack', resume)
+    return () => {
+      active = false
+      mediaStream.removeEventListener('addtrack', resume)
+      mediaStream.removeEventListener('removetrack', resume)
+      el.srcObject = null
+    }
+  }, [stream])
+  // Once the page receives any gesture, unmute the feed again so the room
+  // recovers its audio without asking the user to hunt for a control.
+  useEffect(() => {
+    if (!silent) return
+    function enableSound() {
+      const el = video.current
+      setSilent(false)
+      setBlocked(false)
+      if (!el) return
+      el.muted = own || muted
+      void el.play().catch(() => {})
+    }
+    document.addEventListener('pointerdown', enableSound, { once: true })
+    document.addEventListener('keydown', enableSound, { once: true })
+    return () => {
+      document.removeEventListener('pointerdown', enableSound)
+      document.removeEventListener('keydown', enableSound)
+    }
+  }, [silent, own, muted])
+  // Desktop and mobile browsers pause a feed when the tile is hidden, the tab
+  // goes to the background or the layout is reflowed. Resume it as soon as the
+  // video is visible again so it never stays as a solid-colored box.
+  useEffect(() => {
+    if (!showVideo) return
     const el = video.current
     if (!el) return
-    let active = true
-    el.srcObject = stream ?? null
-    setBlocked(false)
-    if (!stream) setFrame({ orientation: 'landscape', shortSide: 0 })
-    if (stream) void el.play().catch(error => { if (active && error.name === 'NotAllowedError') setBlocked(true) })
-    return () => { active = false; el.srcObject = null }
-  }, [stream])
+    const resume = () => {
+      if (document.visibilityState === 'hidden') return
+      if (el.paused && el.srcObject) void el.play().catch(() => {})
+    }
+    const observer = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) resume() })
+      : null
+    observer?.observe(el)
+    document.addEventListener('visibilitychange', resume)
+    el.addEventListener('pause', resume)
+    el.addEventListener('stalled', resume)
+    resume()
+    return () => {
+      observer?.disconnect()
+      document.removeEventListener('visibilitychange', resume)
+      el.removeEventListener('pause', resume)
+      el.removeEventListener('stalled', resume)
+    }
+  }, [showVideo])
   useEffect(() => { if (video.current) video.current.volume = volume / 100 }, [volume])
   // Automatic framing: read the real video size so the tile can adopt a
   // portrait or landscape shape instead of leaving flat bars around the feed.
@@ -45,10 +127,10 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
     const el = video.current
     if (!el?.videoWidth || !el.videoHeight) return
     const ratio = el.videoWidth / el.videoHeight
-    setFrame({
-      orientation: ratio < 0.9 ? 'portrait' : ratio > 1.1 ? 'landscape' : 'square',
-      shortSide: Math.min(el.videoWidth, el.videoHeight),
-    })
+    const orientation = ratio < 0.9 ? 'portrait' : ratio > 1.1 ? 'landscape' : 'square'
+    const shortSide = Math.min(el.videoWidth, el.videoHeight)
+    setFrame(current => current.orientation === orientation && current.shortSide === shortSide
+      ? current : { orientation, shortSide })
   }
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
@@ -58,18 +140,23 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
     return () => window.clearTimeout(timer)
   }, [own, status])
   const name = person.name + (own ? ' (Tú)' : '')
-  const showVideo = (media.cameraEnabled || media.screenEnabled) && stream && (own || status === 'connected')
   const label = 'Video de ' + name + ', micrófono ' + (media.micEnabled ? 'encendido' : 'apagado') + ', cámara ' + (media.cameraEnabled ? 'encendida' : 'apagada')
   function resumePlayback() {
-    void video.current?.play().then(() => setBlocked(false)).catch(() => setBlocked(true))
+    const el = video.current
+    setSilent(false)
+    if (!el) return
+    el.muted = own || muted
+    void el.play().then(() => setBlocked(false)).catch(() => setBlocked(true))
   }
   return <li data-focused={focused}><article className="av-tile" data-speaking={speaking}
     data-orientation={frame.orientation} data-fit={media.screenEnabled ? 'contain' : 'cover'} aria-label={label}>
     <div className="av-frame">
-      <video ref={video} autoPlay playsInline muted={own || muted} aria-hidden="true"
+      <video ref={video} autoPlay playsInline muted={own || muted || silent} aria-hidden="true"
         data-mirror={own && !media.screenEnabled} onLoadedMetadata={measureFrame} onResize={measureFrame}
         style={{ opacity: showVideo ? 1 : 0 }} />
       {!showVideo && <UserAvatar firstName={person.name} avatar={person.avatar} className="av-avatar"/>}
+      {showVideo && (blocked || silent) && !muted && !own && <button type="button" className="av-resume"
+        onClick={resumePlayback}>{silent ? 'Activar audio' : 'Reproducir video'}</button>}
       {showVideo && frame.shortSide > 0 && <span className="av-quality" aria-hidden="true">{frame.shortSide}p</span>}
       <div className="av-name"><strong>{name}</strong>{host && <HostBadge/>}</div>
       <button type="button" className="av-focus" aria-label={'Mostrar a ' + name + ' en la pantalla principal'}

@@ -20,6 +20,14 @@
   padding: .1rem .35rem; border-radius: .3rem; background: #001e2db3;
   color: white; font-size: .65rem; font-weight: 700; letter-spacing: .02em;
 }
+.av-resume {
+  position: absolute; left: 50%; top: 50%; z-index: 3; transform: translate(-50%, -50%);
+  min-height: 2.75rem; max-width: calc(100% - 1rem); padding: .45rem .9rem;
+  border: 1px solid #1f4e79; border-radius: 999px; background: #fffffff2;
+  color: #1f4e79; font-size: .8rem; font-weight: 700; cursor: pointer;
+  box-shadow: 0 4px 16px #001e2d26;
+}
+.av-resume:hover, .av-resume:focus-visible { background: #eaf5ff; }
 .av-avatar { width: clamp(3rem, 9vw, 6rem); height: auto; aspect-ratio: 1; }
 .av-focus { position: absolute; inset: 0; border-radius: inherit; cursor: pointer; }
 .av-name { position: absolute; inset: auto .5rem .45rem; display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; font-size: .9rem; }
