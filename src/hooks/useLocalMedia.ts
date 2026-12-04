@@ -31,7 +31,12 @@ export function useLocalMedia() {
     window.addEventListener('pagehide', stop)
     return () => { window.removeEventListener('pagehide', stop); stop() }
   }, [stop])
-  async function enable() {
+  async function enable(only?: 'audio' | 'video') {
+    const needs = (kind: 'audio' | 'video') => (!only || only === kind)
+      && !current.current?.getTracks().some(t => t.kind === kind && t.readyState === 'live')
+    const audio = needs('audio')
+    const video = needs('video')
+    if (!audio && !video) return
     const token = ++request.current
     setPending(true)
     setMessage('')
@@ -46,15 +51,14 @@ export function useLocalMedia() {
       setStream(current.current)
       refresh()
     }
-    const needs = (kind: string) => !current.current?.getTracks().some(t => t.kind === kind && t.readyState === 'live')
     try {
-      await acquire(needs('audio'), needs('video'))
+      await acquire(audio, video)
     } catch (error) {
       if (request.current !== token) return
-      if (error instanceof DOMException && error.name === 'NotAllowedError') {
-        issues.push(deviceError(error, 'la cámara o el micrófono'))
+      if (!(audio && video) || (error instanceof DOMException && error.name === 'NotAllowedError')) {
+        issues.push(deviceError(error, only === 'audio' ? 'el micrófono' : only === 'video' ? 'la cámara' : 'la cámara o el micrófono'))
       } else {
-        for (const kind of ['audio', 'video']) {
+        for (const kind of ['audio', 'video'] as const) {
           if (request.current !== token || !needs(kind)) continue
           try { await acquire(kind === 'audio', kind === 'video') }
           catch (reason) { issues.push(deviceError(reason, kind === 'audio' ? 'un micrófono' : 'una cámara')) }
@@ -65,8 +69,15 @@ export function useLocalMedia() {
   }
   function toggle(kind: 'audio' | 'video') {
     const track = current.current?.getTracks().find(t => t.kind === kind && t.readyState === 'live')
-    if (!track) return void enable()
-    track.enabled = !track.enabled
+    if (!track) return void enable(kind)
+    if (kind === 'video') {
+      track.stop()
+      const remaining = current.current!.getTracks().filter(t => t.readyState === 'live')
+      current.current = remaining.length ? new MediaStream(remaining) : null
+      setStream(current.current)
+    } else {
+      track.enabled = !track.enabled
+    }
     refresh()
   }
   return { stream, state, message, pending, enable, toggle, stop }
