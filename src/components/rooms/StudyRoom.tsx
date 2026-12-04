@@ -17,6 +17,7 @@ import { ManageRoomDialog, RoomManagementButtons } from './ManageRoomDialog'
 import type { ManageRoomAction } from './ManageRoomDialog'
 import { RoomChat } from './RoomChat'
 import { RoomCreatedNotice } from './RoomCreatedNotice'
+import { useAnnouncer } from '../ui/LiveAnnouncer'
 
 const desktopQuery = '(min-width: 768px)'
 
@@ -33,6 +34,18 @@ const chatIcon = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 
 const moreIcon = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
   <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
 </svg>
+const helpIcon = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+  <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.5-12a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7m0 4h.01" />
+</svg>
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
+const modKey = isMac ? '⌘' : 'Ctrl'
+/** Atajos con modificador (WCAG 2.1.4): los mismos que usan otras apps de videollamada. */
+const shortcuts = {
+  audio: { keys: 'Control+D Meta+D', label: `${modKey} + D` },
+  video: { keys: 'Control+E Meta+E', label: `${modKey} + E` },
+  chat: { keys: 'Alt+C', label: 'Alt + C' },
+}
 const layoutOptions = [
   ['auto', 'Auto'],
   ['focus', 'Foco'],
@@ -72,6 +85,9 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const actionTrigger = useRef<HTMLElement>(null)
   const moreMenu = useRef<HTMLDetailsElement>(null)
   const moreSummary = useRef<HTMLElement>(null)
+  const helpButton = useRef<HTMLButtonElement>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const announce = useAnnouncer()
   const desktop = useSyncExternalStore(subscribeToLayout, () => window.matchMedia(desktopQuery).matches)
   const owner = Boolean(viewer.uid) && viewer.uid === room.ownerId
   const ownDeletion = useRef(false)
@@ -219,6 +235,56 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     else if (desktop) setDesktopChatOpen(true)
     else setMobileChatOpen(true)
   }
+
+  // Atajos de teclado: el listener se registra una vez y lee las acciones
+  // vigentes desde una ref.
+  const shortcutActions = useRef({ media: (_kind: 'audio' | 'video') => {}, chat: () => {} })
+  // Con un atajo el foco no está en el botón, así que el lector no oye el
+  // cambio: se anuncia el nuevo estado cuando llega.
+  const announceMedia = useRef(false)
+  useLayoutEffect(() => {
+    shortcutActions.current = {
+      media: (kind) => {
+        if (local.pending || removed) return
+        announceMedia.current = true
+        local.toggle(kind)
+      },
+      chat: () => {
+        if (removed) return
+        announce(chatVisible ? 'Chat cerrado' : 'Chat abierto')
+        toggleChat()
+      },
+    }
+  })
+  useEffect(() => {
+    function onShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat || event.shiftKey || document.querySelector('dialog[open]')) return
+      const withMod = (event.ctrlKey || event.metaKey) && !event.altKey
+      const withAlt = event.altKey && !event.ctrlKey && !event.metaKey
+      const run = withMod && event.code === 'KeyD' ? () => shortcutActions.current.media('audio')
+        : withMod && event.code === 'KeyE' ? () => shortcutActions.current.media('video')
+        : withAlt && event.code === 'KeyC' ? shortcutActions.current.chat
+        : null
+      if (!run) return
+      // Evita el «agregar a favoritos» (Ctrl+D) y la búsqueda (Ctrl+E) del navegador.
+      event.preventDefault()
+      run()
+    }
+    document.addEventListener('keydown', onShortcut)
+    return () => document.removeEventListener('keydown', onShortcut)
+  }, [])
+  const mediaSeen = useRef(local.state)
+  useEffect(() => {
+    const previous = mediaSeen.current
+    const { micEnabled: mic, cameraEnabled: cam } = local.state
+    mediaSeen.current = local.state
+    if (!announceMedia.current || (previous.micEnabled === mic && previous.cameraEnabled === cam)) return
+    announceMedia.current = false
+    announce([
+      previous.micEnabled !== mic && (mic ? 'Micrófono encendido' : 'Micrófono apagado'),
+      previous.cameraEnabled !== cam && (cam ? 'Cámara encendida' : 'Cámara apagada'),
+    ].filter(Boolean).join('. '))
+  }, [local.state, announce])
 
   useEffect(() => { heading.current?.focus() }, [])
   useEffect(() => { document.title = `Sala ${room.name} | Estudiemos` }, [room.name])
@@ -372,7 +438,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
         <div className="study-room-chat" id="room-chat-panel" hidden={!chatMounted}
           data-state={chatVisible ? 'open' : 'closing'} aria-hidden={!chatVisible} inert={!chatVisible}>
           <RoomChat chat={chat} author={viewer} connected={connected} send={realtime.send} visible={chatVisible}
-            onUnreadChange={setUnread} />
+            onUnreadChange={setUnread} onClose={toggleChat} />
         </div>
         {expanded && sidePanel === 'people' && <aside className="room-roster study-room-card" aria-label="Lista de participantes">
           <h2>Participantes ({people.length})</h2>
@@ -386,13 +452,15 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
           const enabled = kind === 'audio' ? local.state.micEnabled : local.state.cameraEnabled
           const device = kind === 'audio' ? 'Micrófono' : 'Cámara'
           return <button key={kind} type="button" className="study-exit room-media-toggle" aria-label={device}
-            aria-pressed={enabled} title={`${enabled ? 'Desactivar' : 'Activar'} ${device.toLowerCase()}`}
+            aria-pressed={enabled} title={`${enabled ? 'Desactivar' : 'Activar'} ${device.toLowerCase()} (${shortcuts[kind].label})`}
+            aria-keyshortcuts={shortcuts[kind].keys}
             disabled={local.pending} onClick={() => local.toggle(kind)}>
             <MediaIcon kind={kind} off={!enabled}/>
           </button>
         })}
         <button ref={chatToggle} type="button" className="study-exit room-chat-toggle" aria-controls="room-chat-panel" aria-pressed={chatVisible}
           aria-label={unread > 0 ? `Chat, ${unread} ${unread === 1 ? 'mensaje sin leer' : 'mensajes sin leer'}` : 'Chat'}
+          title={`Abrir o cerrar el chat (${shortcuts.chat.label})`} aria-keyshortcuts={shortcuts.chat.keys}
           onClick={toggleChat}>
           {chatIcon}<span>Chat</span>
           {unread > 0 && <span className="room-unread" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
@@ -446,10 +514,31 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
             </button>
           </div>
         </details>
+        <button ref={helpButton} type="button" className="study-exit room-media-toggle" aria-label="Ayuda"
+          aria-haspopup="dialog" title="Ayuda y atajos de teclado" onClick={() => setHelpOpen(true)}>{helpIcon}</button>
         {expanded && <button type="button" className="study-exit" aria-pressed={sidePanel === 'people'}
           onClick={() => setSidePanel(sidePanel === 'people' ? null : 'people')}>Participantes ({people.length})</button>}
         {exit}
       </nav>
+      <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title="Ayuda de la sala" returnFocusRef={helpButton} closeOnBackdrop>
+        <div className="room-help">
+          <h3>Invita a tu grupo</h3>
+          <p>Comparte el ID de la sala. Tu grupo lo escribe en su panel, en «ID de la sala para unirte».</p>
+          <div className="room-help-code">
+            <code>{room.id}</code>
+            <CopyRoomIdButton roomId={room.id} roomName={room.name} />
+          </div>
+          <h3>Atajos de teclado</h3>
+          <dl className="room-shortcuts">
+            <div><dt><kbd>{modKey}</kbd> + <kbd>D</kbd></dt><dd>Activar o desactivar el micrófono</dd></div>
+            <div><dt><kbd>{modKey}</kbd> + <kbd>E</kbd></dt><dd>Activar o desactivar la cámara</dd></div>
+            <div><dt><kbd>Alt</kbd> + <kbd>C</kbd></dt><dd>Abrir o cerrar el chat</dd></div>
+            <div><dt><kbd>Enter</kbd></dt><dd>Enviar el mensaje del chat</dd></div>
+            <div><dt><kbd>Mayús</kbd> + <kbd>Enter</kbd></dt><dd>Nueva línea en el mensaje</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>Cerrar menús y salir de pantalla completa</dd></div>
+          </dl>
+        </div>
+      </Dialog>
       {owner && action && <ManageRoomDialog action={action} returnFocusRef={actionTrigger.current?.isConnected ? actionTrigger : heading}
         onClose={() => setAction(undefined)} onSaved={(updated) => { setRoom(updated); setShowRenameNotice(true) }}
         onDeleteStart={() => { ownDeletion.current = true }}
