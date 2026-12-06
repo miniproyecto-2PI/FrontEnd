@@ -10,6 +10,7 @@ type Ack<T> = { ok: true; data: T } | { ok: false; error: { code: string } }
 type RoomEvent = { roomId: string }
 type PresenceEvent = RoomEvent & { participant: Participant }
 type Connection = 'joining' | 'connected' | 'reconnecting' | 'error'
+type Presenter = { peerId: string; uid: string; name: string }
 
 interface RoomEvents {
   'room:participants': (event: RoomEvent & { participants: Participant[] }) => void
@@ -19,11 +20,16 @@ interface RoomEvents {
   'room:deleted': (event: RoomEvent) => void
   'room:error': (event: RoomEvent) => void
   'chat:message': (message: ChatMessage) => void
+  'media:states': (event: RoomEvent & { presenter?: Presenter | null }) => void
+  'screen:started': (event: RoomEvent & { presenter: Presenter }) => void
+  'screen:stopped': (event: RoomEvent & { presenter: Presenter }) => void
 }
 
 interface ClientEvents {
   'room:join': (event: RoomEvent, acknowledge: (response: Ack<{ roomId: string }>) => void) => void
   'chat:send': (event: RoomEvent & { text: string; clientMessageId: string }, acknowledge: (response: Ack<{ id: string }>) => void) => void
+  'screen:start': (event: RoomEvent, acknowledge: (response: Ack<{ presenting: boolean }>) => void) => void
+  'screen:stop': (event: RoomEvent) => void
 }
 
 export function useRoomRealtime(roomId: string, handlers: {
@@ -34,6 +40,7 @@ export function useRoomRealtime(roomId: string, handlers: {
   const mesh = useRef<ReturnType<typeof connectRoomMedia> | null>(null)
   const [remotePeers, setRemotePeers] = useState<RemotePeer[]>([])
   const [announcement, setAnnouncement] = useState('')
+  const [presenter, setPresenter] = useState<Presenter | null>(null)
   const callbacks = useRef(handlers)
   useEffect(() => { callbacks.current = handlers }, [handlers])
   const socketRef = useRef<Socket<RoomEvents, ClientEvents> | null>(null)
@@ -58,6 +65,7 @@ export function useRoomRealtime(roomId: string, handlers: {
       return
     }
     setFailure('')
+    setPresenter(null)
     setConnection('joining')
     const socket: Socket<RoomEvents, ClientEvents> = io(url, {
       autoConnect: false,
@@ -90,6 +98,7 @@ export function useRoomRealtime(roomId: string, handlers: {
     })
     socket.on('disconnect', () => {
       joined.current = false
+      if (active) setPresenter(null)
       if (active) setConnection(socket.active ? 'reconnecting' : 'error')
     })
     socket.on('connect_error', (error: Error & { data?: { code?: string } }) => {
@@ -142,6 +151,21 @@ export function useRoomRealtime(roomId: string, handlers: {
     socket.on('chat:message', (message) => {
       if (message.roomId === roomId) callbacks.current.onMessage(message)
     })
+    socket.on('media:states', (event) => {
+      if (event.roomId !== roomId) return
+      setPresenter(event.presenter ?? null)
+      if (event.presenter) setAnnouncement(event.presenter.name + ' está presentando.')
+    })
+    socket.on('screen:started', (event) => {
+      if (event.roomId !== roomId) return
+      setPresenter(event.presenter)
+      setAnnouncement(event.presenter.peerId === socket.id ? 'Estás presentando.' : event.presenter.name + ' está presentando.')
+    })
+    socket.on('screen:stopped', (event) => {
+      if (event.roomId !== roomId) return
+      setPresenter(current => current?.peerId === event.presenter.peerId ? null : current)
+      setAnnouncement(event.presenter.peerId === socket.id ? 'Dejaste de presentar.' : event.presenter.name + ' dejó de presentar.')
+    })
     socket.connect()
 
     return () => {
@@ -169,5 +193,19 @@ export function useRoomRealtime(roomId: string, handlers: {
     mesh.current?.setLocal(stream, state)
   }, [])
 
-  return { remotePeers, announcement, setLocal, connection, failure, participants, generation, send, retry: () => setAttempt((value) => value + 1) }
+  const startScreen = useCallback(async () => {
+    const socket = socketRef.current
+    if (!socket?.connected || !joined.current) throw new Error('Conéctate a la sala antes de presentar.')
+    const ack = await socket.timeout(8000).emitWithAck('screen:start', { roomId })
+    if (!ack.ok && ack.error.code === 'SCREEN_BUSY') throw new Error('Otra persona ya está presentando.')
+    if (!ack.ok || !ack.data.presenting) throw new Error('La sala no pudo iniciar la presentación.')
+  }, [roomId])
+
+  const stopScreen = useCallback(() => {
+    const socket = socketRef.current
+    if (socket?.connected && joined.current) socket.emit('screen:stop', { roomId })
+  }, [roomId])
+
+  return { remotePeers, announcement, presenter, ownPeerId: socketRef.current?.id, startScreen, stopScreen,
+    setLocal, connection, failure, participants, generation, send, retry: () => setAttempt((value) => value + 1) }
 }

@@ -17,10 +17,11 @@ export function MediaIcon({ kind, off = false }: { kind: Device | 'volume'; off?
     {off && <path d="m3 3 18 18"/>}
   </svg>
 }
-export function ParticipantTile({ person, own, host, stream, media, status, focused, onFocusPerson, onAspectRatio, style }: {
+export function ParticipantTile({ person, own, host, stream, media, status, focused, onFocusPerson, onAspectRatio, style, presentation = false }: {
   person: Participant; own: boolean; host: boolean; stream?: MediaStream | null; media: MediaState
-  focused: boolean; onFocusPerson: () => void
+  focused: boolean; onFocusPerson?: () => void
   status?: RemotePeer['status']
+  presentation?: boolean
   /** Informa la proporción real del feed para acercar el recuadro a ella. */
   onAspectRatio?: (ratio: number) => void
   /** Posición calculada por la grilla (columnas/filas exactas). */
@@ -162,8 +163,9 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
     const timer = window.setTimeout(() => setUnavailable(true), 12000)
     return () => window.clearTimeout(timer)
   }, [own, status])
-  const name = person.name + (own ? ' (Tú)' : '')
-  const label = 'Video de ' + name + ', micrófono ' + (media.micEnabled ? 'encendido' : 'apagado') + ', cámara ' + (media.cameraEnabled ? 'encendida' : 'apagada')
+  const name = presentation ? `Presentación (${own ? 'Tú' : person.name})` : person.name + (own ? ' (Tú)' : '')
+  const label = presentation ? name
+    : 'Video de ' + name + ', micrófono ' + (media.micEnabled ? 'encendido' : 'apagado') + ', cámara ' + (media.cameraEnabled ? 'encendida' : 'apagada')
   function resumePlayback() {
     const el = video.current
     setSilent(false)
@@ -180,11 +182,11 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
       {!showVideo && <UserAvatar firstName={person.name} avatar={person.avatar} className="av-avatar"/>}
       {showVideo && (blocked || silent) && !muted && !own && <button type="button" className="av-resume"
         onClick={resumePlayback}>{silent ? 'Activar audio' : 'Reproducir video'}</button>}
-      <div className="av-name"><strong>{name}</strong>{host && <HostBadge/>}
-        {!media.micEnabled && <span className="av-muted" aria-hidden="true"><MediaIcon kind="audio" off/>Silenciado</span>}
+      <div className="av-name"><strong>{name}</strong>{host && !presentation && <HostBadge/>}
+        {!media.micEnabled && !presentation && <span className="av-muted" aria-hidden="true"><MediaIcon kind="audio" off/>Silenciado</span>}
       </div>
-      <button type="button" className="av-focus" aria-label={'Mostrar a ' + name + ' en la pantalla principal'}
-        aria-pressed={focused} onClick={onFocusPerson}/>
+      {onFocusPerson && <button type="button" className="av-focus" aria-label={'Mostrar a ' + name + ' en la pantalla principal'}
+        aria-pressed={focused} onClick={onFocusPerson}/>}
     </div>
     <div className="av-controls">
       {!own && <details className="av-volume" onBlur={event => {
