@@ -599,16 +599,16 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
 }
 
 @media (max-width: 767px) {
-  .room-stage-controls { flex-wrap: nowrap; gap: .25rem; padding: .35rem; }
+  .room-stage-controls { align-items: stretch; flex-wrap: nowrap; gap: .25rem; padding: .35rem; }
   .room-stage-controls > * { flex: 1 1 0; min-width: 0; }
-  .room-stage-controls .room-more-trigger.room-control { width: 100%; }
+  .room-stage-controls .room-more-trigger.room-control { width: 100%; height: 100%; }
   .room-control { min-width: 0; padding-inline: .25rem; font-size: .65rem; }
   .room-control > span:not(.room-unread) { max-width: 100%; overflow-wrap: anywhere; }
   .room-controls-sep { display: none; }
 }
 @media (max-width: 440px) {
   .room-stage-controls {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; width: 100%;
   }
   .room-stage-controls .room-control { min-height: 44px; font-size: .7rem; }
   .room-stage-controls .room-leave { grid-column: 4; }
@@ -627,7 +627,7 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
 }
 .room-lobby-frame {
   position: relative; display: grid; place-items: center; overflow: hidden;
-  min-height: 12rem; aspect-ratio: 16 / 9; border-radius: .75rem;
+  width: 100%; min-width: 0; min-height: 12rem; aspect-ratio: 16 / 9; border-radius: .75rem;
   border: 1px solid #c2c6d5; background: #eaf2fc; color: #1f4e79;
 }
 .room-lobby-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
