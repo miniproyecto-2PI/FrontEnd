@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/ui/Button'
 import { StudyRoom } from '../components/rooms/StudyRoom'
+import { RoomLobby } from '../components/rooms/RoomLobby'
+import { useLocalMedia } from '../hooks/useLocalMedia'
 import { ApiError } from '../services/apiErrors'
 import { getRoom } from '../services/roomService'
 import type { Room } from '../services/roomService'
@@ -28,18 +30,21 @@ function RoomPageContent({ roomId }: { roomId: string }) {
   const location = useLocation()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const justCreated = Boolean((location.state as { created?: boolean } | null)?.created)
+  const createdInNavigation = Boolean((location.state as { created?: boolean } | null)?.created)
+  const [justCreated] = useState(createdInNavigation)
   const main = useRef<HTMLElement>(null)
 
   const [state, setState] = useState<RoomState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [entered, setEntered] = useState(false)
+  const local = useLocalMedia()
 
   useEffect(() => {
-    if (justCreated && state.status === 'ready' && user) {
+    if (createdInNavigation && state.status === 'ready' && user) {
       const { pathname, search, hash } = location
       navigate({ pathname, search, hash }, { replace: true, state: null })
     }
-  }, [justCreated, state.status, user, location, navigate])
+  }, [createdInNavigation, state.status, user, location, navigate])
 
   useEffect(() => {
     if (normalizeRoomCode(roomId) !== roomId) {
@@ -68,6 +73,12 @@ function RoomPageContent({ roomId }: { roomId: string }) {
     document.title = `${state.status === 'not-found' ? 'Sala no encontrada' : 'Sala'} | Estudiemos`
     if (state.status !== 'loading') main.current?.focus()
   }, [state.status])
+
+  const viewer = user ? {
+    uid: user.uid,
+    name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || 'Tú',
+    avatar: user.avatarUrl ?? user.avatar,
+  } : null
 
   return (
     <main ref={main} id="main-content" tabIndex={-1} className="min-h-[calc(100vh-140px)] bg-[#F5FAFF] px-4 py-6 sm:px-6 lg:px-12 focus:outline-none">
@@ -122,10 +133,10 @@ function RoomPageContent({ roomId }: { roomId: string }) {
           </section>
         )}
 
-        {state.status === 'ready' && user && <StudyRoom initialRoom={state.room} justCreated={justCreated}
-          viewer={{ uid: user.uid, name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || 'Tú',
-            avatar: user.avatarUrl ?? user.avatar }}
-          onMissing={() => setState({ status: 'not-found' })} />}
+        {state.status === 'ready' && viewer && (entered
+            ? <StudyRoom initialRoom={state.room} justCreated={justCreated} viewer={viewer} local={local}
+                onMissing={() => { local.stop(); setState({ status: 'not-found' }) }} />
+            : <RoomLobby room={state.room} viewer={viewer} local={local} onJoin={() => setEntered(true)} />)}
       </div>
     </main>
   )

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate as flush } from 'node:timers/promises'
 import { connectRoomMedia, mediaOff } from '../src/services/roomMedia.ts'
+import { selectPresentationTracks } from '../src/utils/presentationTracks.ts'
 
 function setup(t, id) {
   const roomId = 'ABCDEFGH'
@@ -14,9 +15,11 @@ function setup(t, id) {
     senders = []
     signalingState = 'stable'
     setConfiguration(value) { this.config = value }
-    addTransceiver(kind) {
+    addTransceiver(trackOrKind) {
+      const track = typeof trackOrKind === 'string' ? null : trackOrKind
+      const kind = track?.kind ?? trackOrKind
       this.senders.push({ receiver: { track: { kind } }, sender: {
-        track: null, async replaceTrack(track) { this.track = track },
+        track, async replaceTrack(track) { this.track = track },
       } })
     }
     createDataChannel() {
@@ -86,6 +89,34 @@ test('el receptor conserva ICE temprano y adjunta audio y video al responder', a
   env.session.setLocal(null,mediaOff)
   await flush()
   assert.deepEqual(env.links[0].senders.map(t => t.sender.track), [null,null])
+})
+
+test('presentar reemplaza el video y vuelve a la cámara sin crear otra conexión', async t => {
+  const env = setup(t, 'A')
+  const mic = { kind: 'audio', readyState: 'live' }
+  const camera = { kind: 'video', readyState: 'live' }
+  const screen = { kind: 'video', readyState: 'live' }
+  const mixed = { kind: 'audio', readyState: 'live' }
+  const devices = [mic, camera]
+  const options = { micEnabled: true, cameraEnabled: true }
+  const outgoing = (capture, audio) => ({ getTracks: () => selectPresentationTracks(devices, capture, audio) })
+  env.session.setLocal(outgoing(null), options)
+  env.receive('room:peers', { peers: [{ peerId: 'B', uid: 'bea', media: mediaOff }] })
+  await flush()
+  const tracks = () => env.links[0].senders.map(({ sender }) => sender.track)
+  assert.deepEqual(tracks(), devices)
+
+  env.session.setLocal(outgoing(screen, mixed), { ...options, screenEnabled: true })
+  await flush()
+  assert.deepEqual(tracks(), [mixed, screen])
+  assert.equal(screen.contentHint, 'detail')
+
+  env.session.setLocal(outgoing(null), options)
+  await flush()
+  assert.deepEqual(tracks(), devices)
+  assert.equal(camera.contentHint, 'motion')
+  assert.equal(env.links.length, 1)
+  assert.equal(env.sent.filter(([event]) => event === 'webrtc:offer').length, 1)
 })
 
 test('los dos navegadores reciben un estado inicial cuando Realtime solo anuncia peerId y uid', async t => {

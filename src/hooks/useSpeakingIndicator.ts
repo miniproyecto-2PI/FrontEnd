@@ -37,6 +37,7 @@ export function useSpeakingIndicator(stream: MediaStream | null | undefined, ena
 
       document.addEventListener('click', resumeAudio, true)
       document.addEventListener('keydown', resumeAudio, true)
+      resumeAudio()
 
       const samples = new Float32Array(analyser.fftSize)
       let lastAudibleAt = -Infinity

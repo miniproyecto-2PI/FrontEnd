@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { selectPresentationTracks } from '../utils/presentationTracks'
+
+type Capture = {
+  stream: MediaStream
+  video: MediaStreamTrack
+  context?: AudioContext
+  output?: MediaStreamAudioDestinationNode
+  onEnded: () => void
+}
+
+function release(capture: Capture) {
+  capture.video.removeEventListener('ended', capture.onEnded)
+  capture.stream.getTracks().forEach(track => track.stop())
+  capture.output?.stream.getTracks().forEach(track => track.stop())
+  if (capture.context) void capture.context.close().catch(() => {})
+}
+
+export function useScreenPresentation(
+  devices: MediaStream | null,
+  connected: boolean,
+  reserve: () => Promise<void>,
+  unreserve: () => void,
+) {
+  const sequence = useRef(0)
+  const busy = useRef(false)
+  const current = useRef<Capture | null>(null)
+  const [capture, setCapture] = useState<Capture | null>(null)
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState('')
+  const supported = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+
+  const stop = useCallback((notify = true) => {
+    sequence.current++
+    if (current.current) {
+      release(current.current)
+      current.current = null
+      setCapture(null)
+      setMessage('')
+      if (notify) unreserve()
+    }
+  }, [unreserve])
+
+  useEffect(() => {
+    if (!connected) stop(false)
+  }, [connected, stop])
+  useEffect(() => {
+    const hide = () => stop(false)
+    window.addEventListener('pagehide', hide)
+    return () => {
+      window.removeEventListener('pagehide', hide)
+      stop(false)
+    }
+  }, [stop])
+
+  // Connect optional display audio and the current mic to one sender. The
+  // disabled mic track stays disabled; sharing tab sound never unmutes it.
+  useEffect(() => {
+    if (!capture?.context || !capture.output) return
+    const mic = devices?.getAudioTracks().find(track => track.readyState === 'live')
+    if (!mic) return
+    const source = capture.context.createMediaStreamSource(new MediaStream([mic]))
+    source.connect(capture.output)
+    return () => source.disconnect()
+  }, [capture, devices])
+
+  async function start(withAudio: boolean) {
+    if (!supported || !connected || busy.current || current.current) return
+    busy.current = true
+    const id = ++sequence.current
+    setPending(true)
+    setMessage('')
+    let stream: MediaStream | undefined
+    let context: AudioContext | undefined
+    let draft: Capture | undefined
+    let requestedReservation = false
+    let picking = true
+    try {
+      // Prime audio from the click before the screen picker consumes activation.
+      if (withAudio && typeof AudioContext !== 'undefined') {
+        try {
+          context = new AudioContext()
+          void context.resume().catch(() => {})
+        } catch { /* A capture without display audio can still continue. */ }
+      }
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: withAudio })
+      picking = false
+      if (id !== sequence.current) return
+      const [video] = stream.getVideoTracks()
+      if (!video || video.readyState !== 'live') return
+      const [sound] = withAudio ? stream.getAudioTracks() : []
+      let output: MediaStreamAudioDestinationNode | undefined
+      if (sound) {
+        if (!context) throw new Error('No pudimos preparar el audio. Intenta compartir sin audio.')
+        output = context.createMediaStreamDestination()
+        context.createMediaStreamSource(new MediaStream([sound])).connect(output)
+      } else if (context) {
+        void context.close().catch(() => {})
+        context = undefined
+      }
+      draft = { stream, video, context, output, onEnded: () => stop() }
+      requestedReservation = true
+      await reserve()
+      if (id !== sequence.current || video.readyState !== 'live') {
+        unreserve()
+        return
+      }
+      video.addEventListener('ended', draft.onEnded, { once: true })
+      current.current = draft
+      setCapture(draft)
+      if (withAudio && !sound) setMessage('Compartes la pantalla sin audio del sistema. La fuente seleccionada no entregó audio.')
+    } catch (error) {
+      if (requestedReservation) unreserve()
+      const cancelled = picking && error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name)
+      if (id === sequence.current && !cancelled) {
+        setMessage(!picking && error instanceof Error ? error.message : 'No pudimos compartir tu pantalla. Intenta de nuevo.')
+      }
+    } finally {
+      if (!draft || current.current !== draft) {
+        if (draft) release(draft)
+        else {
+          stream?.getTracks().forEach(track => track.stop())
+          if (context) void context.close().catch(() => {})
+        }
+      }
+      busy.current = false
+      setPending(false)
+    }
+  }
+
+  const outgoing = useMemo(() => {
+    if (!capture) return devices
+    return new MediaStream(selectPresentationTracks(
+      devices?.getTracks() ?? [],
+      capture.video,
+      capture.output?.stream.getAudioTracks()[0],
+    ))
+  }, [devices, capture])
+
+  return { supported, pending, message, screen: capture?.stream, active: Boolean(capture), outgoing, start, stop }
+}

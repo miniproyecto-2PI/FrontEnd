@@ -13,7 +13,8 @@ import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { MediaIcon, ParticipantTile } from './ParticipantTile'
-import { useLocalMedia } from '../../hooks/useLocalMedia'
+import type { useLocalMedia } from '../../hooks/useLocalMedia'
+import { useScreenPresentation } from '../../hooks/useScreenPresentation'
 import { mediaOff } from '../../services/roomMedia'
 import { CopyRoomIdButton } from './CopyRoomIdButton'
 import { ManageRoomDialog } from './ManageRoomDialog'
@@ -24,6 +25,10 @@ import { RoomMenu } from './RoomMenu'
 import { useAnnouncer } from '../ui/LiveAnnouncer'
 
 const desktopQuery = '(min-width: 768px)'
+const screenIcon = <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+  stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+  <path d="M3 4h18v13H3zM8 21h8m-4-4v4m-3-9 3-3 3 3m-3-3v5"/>
+</svg>
 
 function subscribeToLayout(callback: () => void) {
   const media = window.matchMedia(desktopQuery)
@@ -90,11 +95,12 @@ function useTransientFlag(active: boolean, delay: number): [boolean, () => void]
   return [active && !expired, () => setExpired(true)]
 }
 
-export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
+export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }: {
   initialRoom: Room
   viewer: Participant
   justCreated: boolean
   onMissing: () => void
+  local: ReturnType<typeof useLocalMedia>
 }) {
   const navigate = useNavigate()
   const [room, setRoom] = useState(initialRoom)
@@ -119,16 +125,10 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   const desktop = useSyncExternalStore(subscribeToLayout, () => window.matchMedia(desktopQuery).matches)
   const owner = Boolean(viewer.uid) && viewer.uid === room.ownerId
   const ownDeletion = useRef(false)
-  const local = useLocalMedia()
-  const promptKey = 'estudiemos:media-intro:' + viewer.uid
-  const [permissionOpen, setPermissionOpen] = useState(() => {
-    try { return localStorage.getItem(promptKey) !== 'seen' }
-    catch { return true }
-  })
-  function rememberMediaPrompt() {
-    try { localStorage.setItem(promptKey, 'seen') }
-    catch { /* The room still works when the browser disables storage. */ }
-  }
+  const [permissionOpen, setPermissionOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [shareAudio, setShareAudio] = useState(false)
+  const shareButton = useRef<HTMLButtonElement>(null)
   const chat = useRoomChat(room.id)
   const loadHistory = useRef(chat.loadHistory)
 
@@ -155,7 +155,17 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
   })
 
   const { setLocal } = realtime
-  useEffect(() => { setLocal(local.stream, local.state) }, [setLocal, local.stream, local.state])
+  const share = useScreenPresentation(local.stream, realtime.connection === 'connected' && !removed,
+    realtime.startScreen, realtime.stopScreen)
+  useEffect(() => {
+    setLocal(share.outgoing, share.active ? { ...local.state, screenEnabled: true } : local.state)
+  }, [setLocal, share.outgoing, share.active, local.state])
+  const presenter = realtime.presenter
+  const ownPresentation = share.active || Boolean(presenter && presenter.peerId === realtime.ownPeerId)
+  const presentingPeer = presenter && !ownPresentation
+    ? realtime.remotePeers.find(peer => peer.peerId === presenter.peerId) : undefined
+  const presentationVisible = ownPresentation || Boolean(presenter)
+  const presentationName = ownPresentation ? 'Tú' : presenter?.name
   const { stop } = local
   useEffect(() => { if (removed) stop() }, [removed, stop])
   const people = realtime.participants.some(p => p.uid === viewer.uid)
@@ -312,17 +322,18 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
     const peers = realtime.remotePeers.filter(peer => peer.uid === person.uid)
     const peer = peers.find(item => item.media.cameraEnabled || item.media.screenEnabled)
       ?? peers.find(item => item.media.micEnabled) ?? peers[0]
+    const presenting = !own && !ownPresentation && presenter?.uid === person.uid
     return <ParticipantTile key={person.uid} person={person} own={own} host={person.uid === room.ownerId}
-      focused={isFocused} onFocusPerson={() => focusPerson(person.uid)} style={style}
+      focused={isFocused} onFocusPerson={presentationVisible ? undefined : () => focusPerson(person.uid)} style={style}
       onAspectRatio={ratio => rememberRatio(person.uid, ratio)}
-      stream={own ? local.stream : peer?.stream} media={own ? local.state : peer?.media ?? mediaOff}
+      stream={own ? local.stream : presenting ? null : peer?.stream}
+      media={own ? local.state : presenting ? { micEnabled: peer?.media.micEnabled ?? false, cameraEnabled: false } : peer?.media ?? mediaOff}
       status={peer?.status}/>
   }
   const focusedPerson = people.find(person => person.uid === focusedUid) ?? people[0]
   const secondaryPeople = people.filter(person => person.uid !== focusedPerson?.uid)
 
   function continueWithChat() {
-    rememberMediaPrompt()
     setPermissionOpen(false)
     if (local.pending) stop()
     if (expanded) setSidePanel('chat')
@@ -459,11 +470,23 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
         title={local.pending ? 'Pidiendo permiso…' : 'Permitir cámara y micrófono'}
         description={local.pending ? 'Responde a la solicitud de tu navegador.' : 'Activa tu cámara y micrófono para que tu grupo te vea y te escuche.'}>
         <div className="flex flex-wrap gap-2">
-          <Button disabled={local.pending} onClick={async () => { rememberMediaPrompt(); await local.enable(); setPermissionOpen(false) }}>Permitir</Button>
+          <Button disabled={local.pending} onClick={async () => { await local.enable(); setPermissionOpen(false) }}>Permitir</Button>
           <Button variant="outline" onClick={continueWithChat}>Continuar con el chat</Button>
         </div>
       </Dialog>
-      {owner && showCreatedNotice && !permissionOpen && !removed && <RoomCreatedNotice roomId={room.id}
+        <Dialog open={shareOpen && !removed} onClose={() => setShareOpen(false)}
+          title="Compartir pantalla" returnFocusRef={shareButton}
+          description="El navegador te pedirá elegir una pestaña, una ventana o una pantalla.">
+          <label className="room-share-audio">
+            <input type="checkbox" checked={shareAudio} onChange={event => setShareAudio(event.target.checked)} />
+            Compartir el audio de la fuente, si está disponible
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => { setShareOpen(false); void share.start(shareAudio) }}>Elegir qué compartir</Button>
+            <Button variant="outline" onClick={() => setShareOpen(false)}>Cancelar</Button>
+          </div>
+        </Dialog>
+        {owner && showCreatedNotice && !permissionOpen && !removed && <RoomCreatedNotice roomId={room.id}
         onDismiss={() => { setShowCreatedNotice(false); heading.current?.focus() }} />}
       <header className="room-stage-bar">
         <div className="room-identity">
@@ -534,7 +557,21 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
                 </div>
               </div>}
               {!joining && !connected && <p className="text-sm text-[#424753]">La lista se actualizará cuando vuelva la conexión.</p>}
-              {!joining && (effectiveLayout === 'focus' ? (
+                {!joining && (presentationVisible ? (
+                  <div className="room-presentation-layout">
+                    <ul className="room-presentation-stage" aria-label={`Presentación (${presentationName})`}>
+                      <ParticipantTile key={presenter?.peerId ?? 'local-presentation'} presentation own={ownPresentation} focused host={false}
+                        person={ownPresentation ? viewer : { uid: presenter?.uid ?? '', name: presentationName ?? 'Participante', avatar: null }}
+                        stream={ownPresentation ? share.screen : presentingPeer?.media.screenEnabled ? presentingPeer.stream : null}
+                        media={ownPresentation ? { ...local.state, screenEnabled: share.active }
+                          : presentingPeer?.media ?? mediaOff}
+                        status={presentingPeer?.status} />
+                    </ul>
+                    <ul className="room-presentation-people" aria-label="Participantes en la sala">
+                      {people.map(person => tile(person, false))}
+                    </ul>
+                  </div>
+                ) : effectiveLayout === 'focus' ? (
                 <div className="av-focus" data-orientation={gridOrientation}>
                   {focusedPerson && <ul className="av-focus-main" aria-label="Participante principal">
                     {tile(focusedPerson, true)}
@@ -567,14 +604,28 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
       <nav className="room-stage-controls" aria-label="Controles de la sala">
         {(['audio', 'video'] as const).map(kind => {
           const enabled = kind === 'audio' ? local.state.micEnabled : local.state.cameraEnabled
-          const text = kind === 'audio' ? (enabled ? 'Micrófono' : 'Silenciado') : (enabled ? 'Cámara' : 'Cámara apagada')
+          const text = kind === 'audio' ? (enabled ? 'Micrófono' : 'Micrófono apagado') : (enabled ? 'Cámara' : 'Cámara apagada')
           const action = `${enabled ? 'Desactivar' : 'Activar'} ${kind === 'audio' ? 'micrófono' : 'cámara'}`
           return <button key={kind} type="button" className="study-exit room-control" data-state={enabled ? 'on' : 'off'}
             title={`${action} (${shortcuts[kind].label})`} aria-keyshortcuts={shortcuts[kind].keys}
+            aria-pressed={enabled} aria-label={kind === 'audio' ? 'Micrófono' : 'Cámara'}
             disabled={local.pending} onClick={() => local.toggle(kind)}>
             <MediaIcon kind={kind} off={!enabled}/><span>{text}</span>
           </button>
         })}
+        <button ref={shareButton} type="button" className="study-exit room-control room-share-control"
+          data-state={ownPresentation ? 'on' : undefined}
+          aria-describedby="room-sharing-status"
+          aria-disabled={!share.active && (!share.supported || share.pending || !connected || Boolean(presenter))}
+          onClick={() => {
+            if (share.active) share.stop()
+            else if (share.supported && !share.pending && connected && !presenter) {
+              setShareAudio(false)
+              setShareOpen(true)
+            }
+          }}>
+          {screenIcon}<span>{share.active ? 'Dejar de presentar' : share.pending ? 'Preparando…' : 'Compartir pantalla'}</span>
+        </button>
         <span className="room-controls-sep" aria-hidden="true" />
         <button ref={chatToggle} type="button" className="study-exit room-control room-chat-toggle" aria-controls="room-chat-panel" aria-pressed={chatVisible}
           aria-label={unread > 0 ? `Chat, ${unread} ${unread === 1 ? 'mensaje sin leer' : 'mensajes sin leer'}` : 'Chat'}
@@ -616,6 +667,12 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing }: {
         <span className="room-controls-sep" aria-hidden="true" />
         {exit}
       </nav>
+      <p id="room-sharing-status" className={presentationVisible || !share.supported ? 'room-sharing-status' : 'sr-only'}>
+        {presentationVisible ? (ownPresentation ? 'Estás presentando' : presenter?.name + ' está presentando')
+          : !share.supported ? 'Este navegador no permite compartir pantalla.' : share.pending
+            ? 'Preparando tu pantalla…' : !connected ? 'Conéctate a la sala para compartir pantalla.' : 'Puedes compartir con o sin audio.'}
+      </p>
+      {share.message && <p role="status" className="room-sharing-status">{share.message}</p>}
       <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title="Ayuda de la sala" returnFocusRef={helpReturn} closeOnBackdrop>
         <div className="room-help">
           <h3>Invita a tu grupo</h3>
