@@ -32,7 +32,7 @@ function setup(t, id) {
     async setLocalDescription(sdp) { this.localDescription = sdp }
     async setRemoteDescription(sdp) {
       this.remoteDescription = sdp
-      if (sdp.type === 'offer') for (const kind of ['audio','video']) this.addTransceiver(kind)
+      if (sdp.type === 'offer') for (const kind of ['audio','video','video']) this.addTransceiver(kind)
     }
     async addIceCandidate(candidate) { this.candidates.push(candidate) }
     close() { this.signalingState = 'closed' }
@@ -44,7 +44,12 @@ function setup(t, id) {
   })
   globalThis.window = { RTCPeerConnection: Connection, setTimeout }
   globalThis.RTCPeerConnection = Connection
-  globalThis.MediaStream = class {}
+  globalThis.MediaStream = class {
+    tracks = []
+    getTracks() { return this.tracks }
+    addTrack(track) { this.tracks.push(track) }
+    removeTrack(track) { this.tracks = this.tracks.filter(value => value !== track) }
+  }
   const socket = { id, connected: true, on: (event, handler) => events.set(event, handler),
     emit: (event, payload) => sent.push([event,payload]),
     timeout: () => ({ emitWithAck: async () => ({ ok:true, data: { iceServers: [] } }) }) }
@@ -82,16 +87,16 @@ test('el receptor conserva ICE temprano y adjunta audio y video al responder', a
   env.receive('webrtc:offer', {from:'A',description:{type:'offer',sdp:'offer'}})
   await flush()
   assert.deepEqual(env.links[0].candidates, [{candidate:'ice'}])
-  assert.deepEqual(env.links[0].senders.map(t => t.sender.track), tracks)
+  assert.deepEqual(env.links[0].senders.map(t => t.sender.track), [...tracks, null])
   assert.equal(env.sent.at(-1)[0], 'webrtc:answer')
   env.receive('room:peer-media', { peerId:'A', media:{micEnabled:true,cameraEnabled:false} })
   assert.equal(env.peers()[0].media.micEnabled,true)
   env.session.setLocal(null,mediaOff)
   await flush()
-  assert.deepEqual(env.links[0].senders.map(t => t.sender.track), [null,null])
+  assert.deepEqual(env.links[0].senders.map(t => t.sender.track), [null,null,null])
 })
 
-test('presentar reemplaza el video y vuelve a la cámara sin crear otra conexión', async t => {
+test('envía pantalla y cámara simultáneamente y actualiza cada fuente sin renegociar', async t => {
   const env = setup(t, 'A')
   const mic = { kind: 'audio', readyState: 'live' }
   const camera = { kind: 'video', readyState: 'live' }
@@ -104,19 +109,36 @@ test('presentar reemplaza el video y vuelve a la cámara sin crear otra conexió
   env.receive('room:peers', { peers: [{ peerId: 'B', uid: 'bea', media: mediaOff }] })
   await flush()
   const tracks = () => env.links[0].senders.map(({ sender }) => sender.track)
-  assert.deepEqual(tracks(), devices)
+  assert.deepEqual(tracks(), [...devices, null])
 
-  env.session.setLocal(outgoing(screen, mixed), { ...options, screenEnabled: true })
+  env.session.setLocal(outgoing(screen, mixed), { ...options, screenEnabled: true }, screen)
   await flush()
-  assert.deepEqual(tracks(), [mixed, screen])
+  assert.deepEqual(tracks(), [mixed, camera, screen])
   assert.equal(screen.contentHint, 'detail')
+
+  env.session.setLocal({ getTracks: () => [mic] }, { micEnabled: true, cameraEnabled: false, screenEnabled: true }, screen)
+  await flush()
+  assert.deepEqual(tracks(), [mic, null, screen])
 
   env.session.setLocal(outgoing(null), options)
   await flush()
-  assert.deepEqual(tracks(), devices)
+  assert.deepEqual(tracks(), [...devices, null])
   assert.equal(camera.contentHint, 'motion')
   assert.equal(env.links.length, 1)
   assert.equal(env.sent.filter(([event]) => event === 'webrtc:offer').length, 1)
+})
+
+test('separa las pistas remotas aunque llegue primero la pantalla', async t => {
+  const env = setup(t, 'A')
+  env.receive('room:peers', { peers: [{ peerId: 'B', uid: 'bea', media: mediaOff }] })
+  await flush()
+  const link = env.links[0]
+  const [audio, camera, screen] = link.getTransceivers()
+  const restored = { kind: 'video', id: 'camera-restored' }
+  for (const transceiver of [screen, audio, camera]) link.ontrack({ track: transceiver.receiver.track, transceiver })
+  link.ontrack({ track: restored, transceiver: camera })
+  assert.deepEqual(env.peers()[0].stream.getTracks(), [audio.receiver.track, restored])
+  assert.deepEqual(env.peers()[0].screenStream.getTracks(), [screen.receiver.track])
 })
 
 test('los dos navegadores reciben un estado inicial cuando Realtime solo anuncia peerId y uid', async t => {

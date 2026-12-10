@@ -108,7 +108,7 @@ export function useScreenPresentation(
       video.addEventListener('ended', draft.onEnded, { once: true })
       current.current = draft
       setCapture(draft)
-      if (withAudio && !sound) setMessage('Compartes la pantalla sin audio del sistema. La fuente seleccionada no entregó audio.')
+      if (withAudio && !sound) setMessage('Compartes la pantalla sin audio del sistema. Tu navegador o la fuente seleccionada no entregó una pista de audio.')
     } catch (error) {
       if (requestedReservation) unreserve()
       const cancelled = picking && error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name)
@@ -137,5 +137,6 @@ export function useScreenPresentation(
     ))
   }, [devices, capture])
 
-  return { supported, pending, message, screen: capture?.stream, active: Boolean(capture), outgoing, start, stop }
+  return { supported, pending, message, screen: capture?.stream, screenTrack: capture?.video ?? null,
+    active: Boolean(capture), outgoing, start, stop }
 }

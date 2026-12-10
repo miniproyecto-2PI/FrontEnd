@@ -158,13 +158,19 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   const share = useScreenPresentation(local.stream, realtime.connection === 'connected' && !removed,
     realtime.startScreen, realtime.stopScreen)
   useEffect(() => {
-    setLocal(share.outgoing, share.active ? { ...local.state, screenEnabled: true } : local.state)
-  }, [setLocal, share.outgoing, share.active, local.state])
-  const presenter = realtime.presenter
-  const ownPresentation = share.active || Boolean(presenter && presenter.peerId === realtime.ownPeerId)
+    setLocal(share.outgoing, share.active ? { ...local.state, screenEnabled: true } : local.state, share.screenTrack)
+  }, [setLocal, share.outgoing, share.active, share.screenTrack, local.state])
+  const [selectedPresentation, setSelectedPresentation] = useState<string>()
+  const ownPresentationId = realtime.ownPeerId ?? 'local-presentation'
+  const presenters = realtime.presentations.presenters.filter(item => item.peerId !== ownPresentationId || share.active)
+  if (share.active && !presenters.some(item => item.peerId === ownPresentationId)) {
+    presenters.push({ peerId: ownPresentationId, uid: viewer.uid, name: viewer.name })
+  }
+  const presenter = presenters.find(item => item.peerId === selectedPresentation) ?? presenters[0]
+  const ownPresentation = presenter?.peerId === ownPresentationId
   const presentingPeer = presenter && !ownPresentation
     ? realtime.remotePeers.find(peer => peer.peerId === presenter.peerId) : undefined
-  const presentationVisible = ownPresentation || Boolean(presenter)
+  const presentationVisible = Boolean(presenter)
   const presentationName = ownPresentation ? 'Tú' : presenter?.name
   const { stop } = local
   useEffect(() => { if (removed) stop() }, [removed, stop])
@@ -320,14 +326,13 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   function tile(person: Participant, isFocused: boolean, style?: CSSProperties) {
     const own = person.uid === viewer.uid
     const peers = realtime.remotePeers.filter(peer => peer.uid === person.uid)
-    const peer = peers.find(item => item.media.cameraEnabled || item.media.screenEnabled)
+    const peer = peers.find(item => item.media.cameraEnabled)
       ?? peers.find(item => item.media.micEnabled) ?? peers[0]
-    const presenting = !own && !ownPresentation && presenter?.uid === person.uid
     return <ParticipantTile key={person.uid} person={person} own={own} host={person.uid === room.ownerId}
       focused={isFocused} onFocusPerson={presentationVisible ? undefined : () => focusPerson(person.uid)} style={style}
       onAspectRatio={ratio => rememberRatio(person.uid, ratio)}
-      stream={own ? local.stream : presenting ? null : peer?.stream}
-      media={own ? local.state : presenting ? { micEnabled: peer?.media.micEnabled ?? false, cameraEnabled: false } : peer?.media ?? mediaOff}
+      stream={own ? local.stream : peer?.stream}
+      media={own ? local.state : { ...(peer?.media ?? mediaOff), screenEnabled: false }}
       status={peer?.status}/>
   }
   const focusedPerson = people.find(person => person.uid === focusedUid) ?? people[0]
@@ -418,6 +423,12 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   }, [removed, navigate])
 
   const connected = realtime.connection === 'connected' && !removed
+  const shareBlockedReason = share.active ? undefined
+    : !share.supported ? 'Este navegador no permite compartir pantalla.'
+      : share.pending ? 'Preparando tu pantalla…'
+        : !connected ? 'Conéctate a la sala para compartir pantalla.'
+          : !realtime.presentations.multiple && presenter ? presenter.name + ' está presentando. Esta sala admite una pantalla a la vez.'
+            : undefined
   const verifyWhileOffline = realtime.connection === 'error' || realtime.connection === 'reconnecting'
 
   useEffect(() => {
@@ -557,22 +568,31 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
                 </div>
               </div>}
               {!joining && !connected && <p className="text-sm text-[#424753]">La lista se actualizará cuando vuelva la conexión.</p>}
-                {!joining && (presentationVisible ? (
-                  <div className="room-presentation-layout">
-                    <ul className="room-presentation-stage" aria-label={`Presentación (${presentationName})`}>
-                      <ParticipantTile key={presenter?.peerId ?? 'local-presentation'} presentation own={ownPresentation} focused host={false}
-                        person={ownPresentation ? viewer : { uid: presenter?.uid ?? '', name: presentationName ?? 'Participante', avatar: null }}
-                        stream={ownPresentation ? share.screen : presentingPeer?.media.screenEnabled ? presentingPeer.stream : null}
-                        media={ownPresentation ? { ...local.state, screenEnabled: share.active }
-                          : presentingPeer?.media ?? mediaOff}
-                        status={presentingPeer?.status} />
-                    </ul>
-                    <ul className="room-presentation-people" aria-label="Participantes en la sala">
-                      {people.map(person => tile(person, false))}
-                    </ul>
+                {!joining && (presenter ? (
+                  <div className="room-presentation-view">
+                    {presenters.length > 1 && <label className="room-presentation-picker">
+                      Pantalla en foco
+                      <select value={presenter.peerId} onChange={event => setSelectedPresentation(event.target.value)}>
+                        {presenters.map(item => <option key={item.peerId} value={item.peerId}>
+                          {item.peerId === ownPresentationId ? 'Tu pantalla' : 'Pantalla de ' + item.name}
+                        </option>)}
+                      </select>
+                    </label>}
+                    <div className="room-presentation-layout">
+                      <ul className="room-presentation-stage" aria-label={`Presentación (${presentationName})`}>
+                        <ParticipantTile key={presenter.peerId} presentation own={ownPresentation} focused host={false}
+                          person={ownPresentation ? viewer : { uid: presenter.uid, name: presenter.name, avatar: null }}
+                          stream={ownPresentation ? share.screen : presentingPeer?.screenStream}
+                          media={{ ...mediaOff, screenEnabled: ownPresentation ? share.active : Boolean(presentingPeer?.media.screenEnabled) }}
+                          status={presentingPeer?.status} />
+                      </ul>
+                      <ul className="room-presentation-people" aria-label="Participantes en la sala">
+                        {people.map(person => tile(person, false))}
+                      </ul>
+                    </div>
                   </div>
                 ) : effectiveLayout === 'focus' ? (
-                <div className="av-focus" data-orientation={gridOrientation}>
+                <div className="room-focus-layout" data-orientation={gridOrientation}>
                   {focusedPerson && <ul className="av-focus-main" aria-label="Participante principal">
                     {tile(focusedPerson, true)}
                   </ul>}
@@ -614,12 +634,13 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
           </button>
         })}
         <button ref={shareButton} type="button" className="study-exit room-control room-share-control"
-          data-state={ownPresentation ? 'on' : undefined}
+          data-state={share.active ? 'on' : undefined}
           aria-describedby="room-sharing-status"
-          aria-disabled={!share.active && (!share.supported || share.pending || !connected || Boolean(presenter))}
+          aria-disabled={Boolean(shareBlockedReason)}
+          title={shareBlockedReason}
           onClick={() => {
             if (share.active) share.stop()
-            else if (share.supported && !share.pending && connected && !presenter) {
+            else if (!shareBlockedReason) {
               setShareAudio(false)
               setShareOpen(true)
             }
@@ -667,10 +688,9 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
         <span className="room-controls-sep" aria-hidden="true" />
         {exit}
       </nav>
-      <p id="room-sharing-status" className={presentationVisible || !share.supported ? 'room-sharing-status' : 'sr-only'}>
-        {presentationVisible ? (ownPresentation ? 'Estás presentando' : presenter?.name + ' está presentando')
-          : !share.supported ? 'Este navegador no permite compartir pantalla.' : share.pending
-            ? 'Preparando tu pantalla…' : !connected ? 'Conéctate a la sala para compartir pantalla.' : 'Puedes compartir con o sin audio.'}
+      <p id="room-sharing-status" className={presentationVisible || shareBlockedReason ? 'room-sharing-status' : 'sr-only'}>
+        {shareBlockedReason ?? (presenters.length > 1 ? `${presenters.length} pantallas compartidas${share.active ? ' (incluida la tuya)' : ''}.`
+          : share.active ? 'Estás presentando.' : presenter ? presenter.name + ' está presentando.' : 'Puedes compartir con o sin audio.')}
       </p>
       {share.message && <p role="status" className="room-sharing-status">{share.message}</p>}
       <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title="Ayuda de la sala" returnFocusRef={helpReturn} closeOnBackdrop>

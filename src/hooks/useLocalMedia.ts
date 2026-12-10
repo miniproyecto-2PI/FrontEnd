@@ -5,7 +5,8 @@ function deviceError(error: unknown, device: string) {
   const name = error instanceof DOMException ? error.name : ''
   if (name === 'NotFoundError') return 'No encontramos ' + device + '. Conecta el dispositivo y vuelve a intentarlo.'
   if (name === 'NotAllowedError') return 'No diste permiso para usar ' + device + '. Abre los permisos del sitio junto a la dirección, permite el acceso y vuelve a intentarlo.'
-  return 'No pudimos abrir ' + device + '. Revisa los permisos y cierra otras aplicaciones que puedan estar usándolo.'
+  if (name === 'NotReadableError') return 'No pudimos iniciar ' + device + '. Si otra aplicación lo está usando, ciérrala y vuelve a intentarlo.'
+  return 'No pudimos iniciar ' + device + '. Comprueba los ajustes del dispositivo y vuelve a intentarlo.'
 }
 
 export function useLocalMedia() {
