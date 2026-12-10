@@ -176,11 +176,11 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
   return <li data-focused={focused} style={style}><article className="av-tile" data-speaking={speaking}
     data-orientation={orientation} data-fit={fit} aria-label={label}>
     <div ref={frame} className="av-frame">
-      <video ref={video} autoPlay playsInline muted={own || muted || silent} aria-hidden="true"
+      <video ref={video} autoPlay playsInline muted={presentation || own || muted || silent} aria-hidden="true"
         data-mirror={own && !media.screenEnabled} onLoadedMetadata={measureFrame} onResize={measureFrame}
         style={{ opacity: showVideo ? 1 : 0 }} />
       {!showVideo && <UserAvatar firstName={person.name} avatar={person.avatar} className="av-avatar"/>}
-      {showVideo && (blocked || silent) && !muted && !own && <button type="button" className="av-resume"
+      {showVideo && (blocked || silent) && !muted && !own && !presentation && <button type="button" className="av-resume"
         onClick={resumePlayback}>{silent ? 'Activar audio' : 'Reproducir video'}</button>}
       <div className="av-name"><strong>{name}</strong>{host && !presentation && <HostBadge/>}
         {!media.micEnabled && !presentation && <span className="av-muted" aria-hidden="true"><MediaIcon kind="audio" off/>Silenciado</span>}
@@ -189,7 +189,7 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
         aria-pressed={focused} onClick={onFocusPerson}/>}
     </div>
     <div className="av-controls">
-      {!own && <details className="av-volume" onBlur={event => {
+      {!own && !presentation && <details className="av-volume" onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
       }} onKeyDown={event => {
         if (event.key === 'Escape' && event.currentTarget.open) {

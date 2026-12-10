@@ -5,6 +5,7 @@ interface Peer { peerId: string; uid: string; media?: MediaState }
 export interface RemotePeer extends Peer {
   media: MediaState
   stream: MediaStream
+  screenStream: MediaStream
   status: 'connecting' | 'connected' | 'retrying' | 'failed'
 }
 interface Link {
@@ -15,7 +16,7 @@ interface Link {
   queue: Promise<void>
   timer?: number
   retried: boolean
-  bitrate?: number
+  bitrates: Map<RTCRtpSender, number>
   adapting?: boolean
   qualityTimer?: number
 }
@@ -54,13 +55,13 @@ function videoBitrateFor(track: MediaStreamTrack) {
   return Math.round(Math.min(MAX_VIDEO_BITRATE, Math.max(MIN_VIDEO_BITRATE, width * height * fps * 0.075)))
 }
 
-function videoSender(pc: RTCPeerConnection) {
-  return pc.getTransceivers().find(transceiver => transceiver.sender?.track?.kind === 'video')?.sender
+function videoSenders(pc: RTCPeerConnection) {
+  return pc.getTransceivers().map(transceiver => transceiver.sender)
+    .filter((sender): sender is RTCRtpSender & { track: MediaStreamTrack } => sender.track?.kind === 'video')
 }
 
-async function applyBitrate(link: Link, bitrate: number) {
-  const sender = videoSender(link.pc)
-  if (!sender || typeof sender.getParameters !== 'function') return
+async function applyBitrate(sender: RTCRtpSender, bitrate: number) {
+  if (typeof sender.getParameters !== 'function') return
   const parameters = sender.getParameters()
   if (!parameters.encodings?.length) return
   const encoding = parameters.encodings[0]
@@ -72,8 +73,8 @@ async function applyBitrate(link: Link, bitrate: number) {
 
 async function adaptBitrate(link: Link) {
   if (link.adapting || link.pc.connectionState !== 'connected' || typeof link.pc.getStats !== 'function') return
-  const sender = videoSender(link.pc)
-  if (!sender?.track) return
+  const senders = videoSenders(link.pc)
+  if (!senders.length) return
   link.adapting = true
   try {
     const reports = await link.pc.getStats()
@@ -89,15 +90,19 @@ async function adaptBitrate(link: Link) {
         loss = Math.max(loss, report.fractionLost)
       }
     })
-    const base = videoBitrateFor(sender.track)
-    let next = link.bitrate ?? base
-    // Adaptive bitrate: drop fast on loss, climb slowly when there is headroom.
-    if (loss > 0.06) next *= 0.65
-    else if (loss < 0.02 && available > next * 1.4) next = Math.min(base, next * 1.25)
-    if (available > 0) next = Math.min(next, available * 0.85)
-    next = Math.round(Math.min(base, Math.max(MIN_VIDEO_BITRATE, next)))
-    link.bitrate = next
-    await applyBitrate(link, next)
+    const budget = available / senders.length
+    for (const sender of senders) {
+      if (!sender.track || sender.track.readyState === 'ended') continue
+      const base = videoBitrateFor(sender.track)
+      let next = link.bitrates.get(sender) ?? base
+      // Both video senders share one ICE connection and one bandwidth budget.
+      if (loss > 0.06) next *= 0.65
+      else if (loss < 0.02 && budget > next * 1.4) next = Math.min(base, next * 1.25)
+      if (budget > 0) next = Math.min(next, budget * 0.85)
+      next = Math.round(Math.min(base, Math.max(MIN_VIDEO_BITRATE, next)))
+      link.bitrates.set(sender, next)
+      await applyBitrate(sender, next)
+    }
   } catch { /* Quality metrics are best effort. */ }
   finally { link.adapting = false }
 }
@@ -105,10 +110,10 @@ async function adaptBitrate(link: Link) {
 function watchQuality(link: Link) {
   if (link.qualityTimer || typeof window.setInterval !== 'function') return
   link.qualityTimer = window.setInterval(() => { void adaptBitrate(link) }, 4000)
-  const track = videoSender(link.pc)?.track
-  if (track) {
-    link.bitrate = videoBitrateFor(track)
-    void applyBitrate(link, link.bitrate)
+  for (const sender of videoSenders(link.pc)) {
+    const bitrate = videoBitrateFor(sender.track)
+    link.bitrates.set(sender, bitrate)
+    void applyBitrate(sender, bitrate)
   }
 }
 
@@ -119,13 +124,24 @@ function isMediaState(value: unknown): value is MediaState {
     && (!('screenEnabled' in value) || typeof value.screenEnabled === 'boolean')
 }
 
+// Both clients reserve audio, camera and screen in this order. The video
+// transceiver identifies the source even when its sender has no active track.
+function isScreenTransceiver(pc: RTCPeerConnection, transceiver: RTCRtpTransceiver) {
+  return pc.getTransceivers().filter(item => item.receiver.track.kind === 'video')[1] === transceiver
+}
+
 export function connectRoomMedia(socket: Socket, roomId: string, update: (peers: RemotePeer[]) => void) {
   const links = new Map<string, Link>()
   let config: Promise<RTCConfiguration> | undefined
   let stream: MediaStream | null = null
+  let screen: MediaStreamTrack | null = null
   let media = mediaOff
   let joined = false
   const publish = () => update([...links.values()].map(link => ({ ...link.remote })))
+  const deviceTrack = (kind: string) => stream?.getTracks().find(track => track.kind === kind && track.readyState !== 'ended')
+  function trackFor(pc: RTCPeerConnection, transceiver: RTCRtpTransceiver) {
+    return isScreenTransceiver(pc, transceiver) ? screen : deviceTrack(transceiver.receiver.track.kind) ?? null
+  }
   function remove(id: string) {
     const link = links.get(id)
     if (!link) return
@@ -174,8 +190,8 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
   function add(peer: Peer) {
     if (peer.peerId === socket.id || links.has(peer.peerId) || !window.RTCPeerConnection) return
     const pc = new RTCPeerConnection()
-    const remote: RemotePeer = { ...peer, media: peer.media ?? mediaOff, stream: new MediaStream(), status: 'connecting' }
-    const link: Link = { remote, pc, queue: Promise.resolve(), pending: [], retried: false }
+    const remote: RemotePeer = { ...peer, media: peer.media ?? mediaOff, stream: new MediaStream(), screenStream: new MediaStream(), status: 'connecting' }
+    const link: Link = { remote, pc, queue: Promise.resolve(), pending: [], retried: false, bitrates: new Map() }
     links.set(peer.peerId, link)
     // With identity-only presence, synchronize device toggles directly between browsers.
     if (!peer.media) {
@@ -192,20 +208,20 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
     // A stable ordering gives each pair one offerer, including simultaneous joins.
     const initiator = Boolean(socket.id && socket.id < peer.peerId)
     if (initiator) {
-      for (const kind of ['audio', 'video']) {
-        const track = stream?.getTracks().find(t => t.kind === kind && t.readyState !== 'ended')
+      for (const source of ['audio', 'camera', 'screen']) {
+        const kind = source === 'audio' ? 'audio' : 'video'
+        const track = source === 'screen' ? screen : deviceTrack(kind)
         const transceiver = pc.addTransceiver(track ?? kind, { direction: 'sendrecv' })
         if (kind === 'video') preferEfficientCodecs(transceiver)
       }
     }
-    pc.ontrack = ({ track }) => {
-      // Keep a single track per kind. When a peer replaces its camera the
-      // browser can add a second video track and the <video> element may keep
-      // rendering the old (ended) one, which looks like a solid-colored box.
-      for (const current of remote.stream.getTracks()) {
-        if (current.kind === track.kind && current !== track) remote.stream.removeTrack(current)
+    pc.ontrack = ({ track, transceiver }) => {
+      if (links.get(peer.peerId) !== link) return
+      const target = isScreenTransceiver(pc, transceiver) ? remote.screenStream : remote.stream
+      for (const current of target.getTracks()) {
+        if (current.kind === track.kind && current !== track) target.removeTrack(current)
       }
-      remote.stream.addTrack(track)
+      target.addTrack(track)
       publish()
     }
     pc.onicecandidate = ({ candidate }) => {
@@ -262,8 +278,8 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
           for (const transceiver of pc.getTransceivers()) {
             transceiver.direction = 'sendrecv'
             if (transceiver.receiver.track.kind === 'video') preferEfficientCodecs(transceiver)
-            const track = stream?.getTracks().find(t => t.kind === transceiver.receiver.track.kind)
-            if (track) await transceiver.sender.replaceTrack(track)
+            const track = trackFor(pc, transceiver)
+            if (transceiver.sender.track !== track) await transceiver.sender.replaceTrack(track)
           }
           await pc.setLocalDescription(await pc.createAnswer())
           socket.emit('webrtc:answer', { roomId, to: event.from, description: pc.localDescription })
@@ -273,16 +289,18 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
   }
   socket.on('disconnect', reset)
   return {
-    setLocal(next: MediaStream | null, state: MediaState) {
+    setLocal(next: MediaStream | null, state: MediaState, presentationTrack: MediaStreamTrack | null = null) {
       stream = next
+      screen = presentationTrack?.readyState === 'ended' ? null : presentationTrack
       media = state
-      next?.getTracks().filter(track => track.kind === 'video')
-        .forEach(track => { track.contentHint = state.screenEnabled ? 'detail' : 'motion' })
+      const camera = deviceTrack('video')
+      if (camera) camera.contentHint = 'motion'
+      if (screen) screen.contentHint = 'detail'
       if (joined && socket.connected) socket.emit('room:media-state', { roomId, media })
       for (const link of links.values()) run(link, async () => {
         if (link.stateChannel?.readyState === 'open') link.stateChannel.send(JSON.stringify(state))
         for (const transceiver of link.pc.getTransceivers()) {
-          const track = next?.getTracks().find(t => t.kind === transceiver.receiver.track.kind) ?? null
+          const track = trackFor(link.pc, transceiver)
           if (transceiver.sender.track !== track) await transceiver.sender.replaceTrack(track)
         }
       })

@@ -348,18 +348,18 @@
   display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0;
   gap: .5rem;
 }
-.room-grid-area > :is(.av-grid, .av-focus) { flex: 1 1 0; min-height: 0; min-width: 0; }
+.room-grid-area > :is(.av-grid, .room-focus-layout, .room-presentation-view) { flex: 1 1 0; min-height: 0; min-width: 0; }
 .room-session .av-grid { align-items: stretch; }
 .room-session .av-grid > li { display: flex; min-height: 0; min-width: 0; }
 .room-session .av-grid .av-tile { flex: 1; height: 100%; }
 .room-session .av-grid .av-frame { height: auto; min-height: 0; aspect-ratio: auto; flex: 1; }
 
 /* Foco horizontal: principal a la izquierda y tira vertical a la derecha. */
-.room-session .av-focus { display: flex; gap: .5rem; }
+.room-session .room-focus-layout { display: flex; gap: .5rem; padding: .5rem; }
 .room-session .av-focus-main { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; justify-content: center; align-items: center; }
 .room-session .av-focus-main > li { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
 .room-session .av-focus-main > li > .av-tile { flex: 1; min-width: 0; min-height: 0; }
-.room-session .av-focus[data-orientation=landscape] .av-focus-main > li {
+.room-session .room-focus-layout[data-orientation=landscape] .av-focus-main > li {
   flex: 0 1 auto; width: 100%; height: auto; max-width: 100%; max-height: 100%;
   aspect-ratio: 16 / 9; margin-inline: auto;
 }
@@ -372,17 +372,17 @@
 .room-session .av-focus-strip .av-frame { height: auto; min-height: 0; aspect-ratio: auto; flex: 1; }
 
 /* Foco vertical: principal arriba con proporción controlada y miniaturas abajo. */
-.room-session .av-focus[data-orientation=portrait] { flex-direction: column; }
-.room-session .av-focus[data-orientation=portrait] .av-focus-main { flex: 1 1 0; justify-content: center; }
-.room-session .av-focus[data-orientation=portrait] .av-focus-main > li {
+.room-session .room-focus-layout[data-orientation=portrait] { flex-direction: column; }
+.room-session .room-focus-layout[data-orientation=portrait] .av-focus-main { flex: 1 1 0; justify-content: center; }
+.room-session .room-focus-layout[data-orientation=portrait] .av-focus-main > li {
   flex: 0 1 auto; width: 100%; height: auto; max-width: 100%; max-height: 100%;
   aspect-ratio: 3 / 4; margin-inline: auto;
 }
-.room-session .av-focus[data-orientation=portrait] .av-focus-strip {
+.room-session .room-focus-layout[data-orientation=portrait] .av-focus-strip {
   flex: 0 0 auto; flex-direction: row; gap: .4rem;
   overflow-x: auto; overflow-y: hidden; padding-bottom: .15rem;
 }
-.room-session .av-focus[data-orientation=portrait] .av-focus-strip > li {
+.room-session .room-focus-layout[data-orientation=portrait] .av-focus-strip > li {
   flex: 0 0 clamp(4.5rem, 22vw, 7rem); height: clamp(4.5rem, 22vw, 7rem); aspect-ratio: auto;
 }
 
@@ -638,8 +638,13 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
 .room-lobby-hint { color: #424753; font-size: .875rem; line-height: 1.5; }
 .room-share-audio { display: flex; align-items: start; gap: .6rem; margin-block: 0 1rem; font-size: .875rem; }
 .room-share-audio input { margin-top: .2rem; accent-color: #1f4e79; }
-.room-share-control[aria-disabled=true] { cursor: not-allowed; }
+.room-stage-controls .room-share-control[aria-disabled=true] {
+  cursor: not-allowed; background: #edf1f5; color: #4b5765; border-color: #adb8c5;
+}
 .room-sharing-status { flex: none; align-self: center; font-size: .8rem; color: #424753; padding-inline: .5rem; }
+.room-presentation-view { display: flex; flex-direction: column; gap: .5rem; }
+.room-presentation-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .875rem; }
+.room-presentation-picker select { min-height: 44px; min-width: 0; max-width: 100%; border: 1px solid #c2c6d5; border-radius: .5rem; padding: .35rem .5rem; }
 .room-presentation-layout {
   display: grid; flex: 1 1 0; min-width: 0; min-height: 0; gap: .5rem;
   grid-template-columns: minmax(0, 1fr) clamp(7rem, 16vw, 12rem);

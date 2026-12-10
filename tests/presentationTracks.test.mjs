@@ -8,12 +8,12 @@ const camera = track('video')
 const screen = track('video')
 const mixed = track('audio')
 
-test('la presentación reemplaza solo el video si no se pide audio de pantalla', () => {
-  assert.deepEqual(selectPresentationTracks([mic, camera], screen), [mic, screen])
+test('la presentación no reemplaza la cámara ni el micrófono si no se pide audio de pantalla', () => {
+  assert.deepEqual(selectPresentationTracks([mic, camera], screen), [mic, camera])
 })
 
 test('el audio de presentación se envía por un solo emisor, sin duplicar el micrófono', () => {
-  assert.deepEqual(selectPresentationTracks([mic, camera], screen, mixed), [mixed, screen])
+  assert.deepEqual(selectPresentationTracks([mic, camera], screen, mixed), [mixed, camera])
 })
 
 test('no restituye una cámara que quedó apagada ni transmite una captura terminada', () => {

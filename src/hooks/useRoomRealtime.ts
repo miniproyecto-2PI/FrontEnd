@@ -5,12 +5,13 @@ import { io } from 'socket.io-client'
 import type { Socket } from 'socket.io-client'
 import { currentToken, refreshAccessToken } from '../services/apiClient'
 import type { ChatMessage, Participant } from '../services/roomService'
+import { initialPresentations, updatePresentations } from '../utils/roomPresenters'
+import type { Presenter } from '../utils/roomPresenters'
 
 type Ack<T> = { ok: true; data: T } | { ok: false; error: { code: string } }
 type RoomEvent = { roomId: string }
 type PresenceEvent = RoomEvent & { participant: Participant }
 type Connection = 'joining' | 'connected' | 'reconnecting' | 'error'
-type Presenter = { peerId: string; uid: string; name: string }
 
 interface RoomEvents {
   'room:participants': (event: RoomEvent & { participants: Participant[] }) => void
@@ -20,7 +21,8 @@ interface RoomEvents {
   'room:deleted': (event: RoomEvent) => void
   'room:error': (event: RoomEvent) => void
   'chat:message': (message: ChatMessage) => void
-  'media:states': (event: RoomEvent & { presenter?: Presenter | null }) => void
+  'media:states': (event: RoomEvent & { presenters?: Presenter[]; presenter?: Presenter | null }) => void
+  'room:peer-left': (event: RoomEvent & { peerId: string }) => void
   'screen:started': (event: RoomEvent & { presenter: Presenter }) => void
   'screen:stopped': (event: RoomEvent & { presenter: Presenter }) => void
 }
@@ -40,11 +42,11 @@ export function useRoomRealtime(roomId: string, handlers: {
   const mesh = useRef<ReturnType<typeof connectRoomMedia> | null>(null)
   const [remotePeers, setRemotePeers] = useState<RemotePeer[]>([])
   const [announcement, setAnnouncement] = useState('')
-  const [presenter, setPresenter] = useState<Presenter | null>(null)
+  const [presentations, setPresentations] = useState(() => initialPresentations())
   const callbacks = useRef(handlers)
   useEffect(() => { callbacks.current = handlers }, [handlers])
   const socketRef = useRef<Socket<RoomEvents, ClientEvents> | null>(null)
-  const latestMedia = useRef<{ stream: MediaStream | null; state: MediaState } | null>(null)
+  const latestMedia = useRef<Parameters<ReturnType<typeof connectRoomMedia>['setLocal']> | null>(null)
   const joined = useRef(false)
   const [connection, setConnection] = useState<Connection>('joining')
   const [participants, setParticipants] = useState<Participant[]>([])
@@ -65,7 +67,7 @@ export function useRoomRealtime(roomId: string, handlers: {
       return
     }
     setFailure('')
-    setPresenter(null)
+    setPresentations(initialPresentations())
     setConnection('joining')
     const socket: Socket<RoomEvents, ClientEvents> = io(url, {
       autoConnect: false,
@@ -78,7 +80,7 @@ export function useRoomRealtime(roomId: string, handlers: {
     socketRef.current = socket
     const session = connectRoomMedia(socket, roomId, setRemotePeers)
     mesh.current = session
-    if (latestMedia.current) session.setLocal(latestMedia.current.stream, latestMedia.current.state)
+    if (latestMedia.current) session.setLocal(...latestMedia.current)
     window.addEventListener('pagehide', session.leave)
 
     socket.on('connect', () => {
@@ -98,7 +100,7 @@ export function useRoomRealtime(roomId: string, handlers: {
     })
     socket.on('disconnect', () => {
       joined.current = false
-      if (active) setPresenter(null)
+      if (active) setPresentations(initialPresentations())
       if (active) setConnection(socket.active ? 'reconnecting' : 'error')
     })
     socket.on('connect_error', (error: Error & { data?: { code?: string } }) => {
@@ -153,18 +155,23 @@ export function useRoomRealtime(roomId: string, handlers: {
     })
     socket.on('media:states', (event) => {
       if (event.roomId !== roomId) return
-      setPresenter(event.presenter ?? null)
-      if (event.presenter) setAnnouncement(event.presenter.name + ' está presentando.')
+      const next = initialPresentations(event)
+      setPresentations(next)
+      if (next.presenters.length) setAnnouncement(next.presenters.map(item => item.name).join(', ') +
+        (next.presenters.length === 1 ? ' está presentando.' : ' están presentando.'))
     })
     socket.on('screen:started', (event) => {
       if (event.roomId !== roomId) return
-      setPresenter(event.presenter)
+      setPresentations(current => updatePresentations(current, { started: event.presenter }))
       setAnnouncement(event.presenter.peerId === socket.id ? 'Estás presentando.' : event.presenter.name + ' está presentando.')
     })
     socket.on('screen:stopped', (event) => {
       if (event.roomId !== roomId) return
-      setPresenter(current => current?.peerId === event.presenter.peerId ? null : current)
+      setPresentations(current => updatePresentations(current, { stopped: event.presenter.peerId }))
       setAnnouncement(event.presenter.peerId === socket.id ? 'Dejaste de presentar.' : event.presenter.name + ' dejó de presentar.')
+    })
+    socket.on('room:peer-left', event => {
+      if (event.roomId === roomId) setPresentations(current => updatePresentations(current, { stopped: event.peerId }))
     })
     socket.connect()
 
@@ -188,9 +195,9 @@ export function useRoomRealtime(roomId: string, handlers: {
     return ack.data.id
   }
 
-  const setLocal = useCallback((stream: MediaStream | null, state: MediaState) => {
-    latestMedia.current = { stream, state }
-    mesh.current?.setLocal(stream, state)
+  const setLocal = useCallback((stream: MediaStream | null, state: MediaState, screen: MediaStreamTrack | null) => {
+    latestMedia.current = [stream, state, screen]
+    mesh.current?.setLocal(stream, state, screen)
   }, [])
 
   const startScreen = useCallback(async () => {
@@ -206,6 +213,6 @@ export function useRoomRealtime(roomId: string, handlers: {
     if (socket?.connected && joined.current) socket.emit('screen:stop', { roomId })
   }, [roomId])
 
-  return { remotePeers, announcement, presenter, ownPeerId: socketRef.current?.id, startScreen, stopScreen,
+  return { remotePeers, announcement, presentations, ownPeerId: socketRef.current?.id, startScreen, stopScreen,
     setLocal, connection, failure, participants, generation, send, retry: () => setAttempt((value) => value + 1) }
 }
