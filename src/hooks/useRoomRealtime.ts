@@ -157,8 +157,9 @@ export function useRoomRealtime(roomId: string, handlers: {
       if (event.roomId !== roomId) return
       const next = initialPresentations(event)
       setPresentations(next)
-      if (next.presenters.length) setAnnouncement(next.presenters.map(item => item.name).join(', ') +
-        (next.presenters.length === 1 ? ' está presentando.' : ' están presentando.'))
+      const remotePresenters = next.presenters.filter(item => item.peerId !== socket.id)
+      if (remotePresenters.length) setAnnouncement(remotePresenters.map(item => item.name).join(', ') +
+        (remotePresenters.length === 1 ? ' está presentando.' : ' están presentando.'))
     })
     socket.on('screen:started', (event) => {
       if (event.roomId !== roomId) return
@@ -168,7 +169,7 @@ export function useRoomRealtime(roomId: string, handlers: {
     socket.on('screen:stopped', (event) => {
       if (event.roomId !== roomId) return
       setPresentations(current => updatePresentations(current, { stopped: event.presenter.peerId }))
-      setAnnouncement(event.presenter.peerId === socket.id ? 'Dejaste de presentar.' : event.presenter.name + ' dejó de presentar.')
+      if (event.presenter.peerId !== socket.id) setAnnouncement(event.presenter.name + ' dejó de presentar.')
     })
     socket.on('room:peer-left', event => {
       if (event.roomId === roomId) setPresentations(current => updatePresentations(current, { stopped: event.peerId }))

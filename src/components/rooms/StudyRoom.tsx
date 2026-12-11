@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { useRoomChat } from '../../hooks/useRoomChat'
 import { useRoomRealtime } from '../../hooks/useRoomRealtime'
@@ -131,6 +132,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   const [shareAudio, setShareAudio] = useState(false)
   const shareButton = useRef<HTMLButtonElement>(null)
   const presentingSummary = useRef<HTMLElement>(null)
+  const wasPresenting = useRef(false)
+  const [presentationAnnouncement, setPresentationAnnouncement] = useState('')
   const chat = useRoomChat(room.id)
   const loadHistory = useRef(chat.loadHistory)
 
@@ -160,7 +163,13 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   const share = useScreenPresentation(local.stream, realtime.connection === 'connected' && !removed,
     realtime.startScreen, realtime.stopScreen)
   useEffect(() => {
-    if (!share.active) return
+    if (!share.active) {
+      if (wasPresenting.current) setPresentationAnnouncement('Dejaste de presentar.')
+      wasPresenting.current = false
+      return
+    }
+    wasPresenting.current = true
+    setPresentationAnnouncement('')
     let frame = 0
     let announced = false
 
@@ -168,13 +177,14 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
       if (announced) return
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        if (!document.hasFocus() || document.visibilityState !== 'visible') return
+        if (document.visibilityState !== 'visible') return
         const focused = document.activeElement
         if (!focused || focused === document.body || focused === document.documentElement) {
           presentingSummary.current?.focus()
         }
+        if (!document.hasFocus()) return
         announced = true
-        announce('Estás presentando.')
+        setPresentationAnnouncement('Estás presentando.')
       })
     }
 
@@ -187,7 +197,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
       window.removeEventListener('focus', announceWhenFocused)
       document.removeEventListener('visibilitychange', announceWhenFocused)
     }
-  }, [share.active, announce])
+  }, [share.active])
   useEffect(() => {
     setLocal(share.outgoing, share.active ? { ...local.state, screenEnabled: true } : local.state, share.screenTrack)
   }, [setLocal, share.outgoing, share.active, share.screenTrack, local.state])
@@ -508,6 +518,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   return (
     <div ref={roomView} className="room-session" data-expanded={expanded}>
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{realtime.announcement}</p>
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{presentationAnnouncement}</p>
       <Dialog open={permissionOpen && !removed} onClose={continueWithChat} hideClose
         title={local.pending ? 'Pidiendo permiso…' : 'Permitir cámara y micrófono'}
         description={local.pending ? 'Responde a la solicitud de tu navegador.' : 'Activa tu cámara y micrófono para que tu grupo te vea y te escuche.'}>
@@ -524,7 +535,13 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
             Compartir el audio de la fuente, si está disponible
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => { setShareOpen(false); void share.start(shareAudio) }}>Elegir qué compartir</Button>
+            <Button onClick={() => {
+              flushSync(() => {
+                setPresentationAnnouncement('')
+                setShareOpen(false)
+              })
+              void share.start(shareAudio)
+            }}>Elegir qué compartir</Button>
             <Button variant="outline" onClick={() => setShareOpen(false)}>Cancelar</Button>
           </div>
         </Dialog>
