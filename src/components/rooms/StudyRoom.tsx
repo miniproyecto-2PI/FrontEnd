@@ -19,6 +19,7 @@ import type { RoomAudioSettings } from './RemoteAudio'
 import type { useLocalMedia } from '../../hooks/useLocalMedia'
 import { useScreenPresentation } from '../../hooks/useScreenPresentation'
 import { mediaOff } from '../../services/roomMedia'
+import { pickParticipantPeer } from '../../utils/participantPeer'
 import { CopyRoomIdButton } from './CopyRoomIdButton'
 import { ManageRoomDialog } from './ManageRoomDialog'
 import type { ManageRoomAction } from './ManageRoomDialog'
@@ -225,9 +226,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   const [audioSettings, setAudioSettings] = useState<Record<string, RoomAudioSettings>>({})
   const remotePeople = people.filter(person => person.uid !== viewer.uid)
   const participantPeers = new Map(remotePeople.map(person => {
-    const peers = realtime.remotePeers.filter(peer => peer.uid === person.uid)
-    const peer = peers.find(item => item.media.cameraEnabled)
-      ?? peers.find(item => item.media.micEnabled) ?? peers[0]
+    const peer = pickParticipantPeer(realtime.remotePeers.filter(peer => peer.uid === person.uid))
     return [person.uid, peer]
   }))
   const roomView = useRef<HTMLDivElement>(null)
