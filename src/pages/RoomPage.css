@@ -531,7 +531,7 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
 .room-session[data-expanded=false] { min-height: 0; height: 100%; }
 .room-session .av-grid > li { min-height: 0; min-width: 0; }
 .room-session .av-grid .av-frame { min-width: 0; min-height: 0; aspect-ratio: auto; }
-.av-focus-strip .av-volume-panel { top: auto; bottom: calc(100% + .2rem); }
+.room-focus-layout[data-orientation=portrait] .av-focus-strip .av-volume-panel { top: auto; bottom: calc(100% + .2rem); }
 .room-session[data-expanded=false] .study-room-workspace {
   flex: 1 1 0; min-height: 0; min-width: 0; grid-template-rows: minmax(0, 1fr); gap: .7rem;
 }
@@ -677,4 +677,5 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
   .room-presentation-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .room-presentation-people { display: flex; }
   .room-presentation-people > li { flex: 0 0 7rem; }
+  .room-presentation-people .av-volume-panel { top: auto; bottom: calc(100% + .2rem); }
 }
