@@ -226,8 +226,11 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   const gridOrientation: GridOrientation = gridSize.width === 0
     ? (desktop ? 'landscape' : 'portrait')
     : gridSize.height >= gridSize.width ? 'portrait' : 'landscape'
-  // El modo automático depende de la orientación real del contenedor.
-  const effectiveLayout = layout === 'auto' ? autoLayout(gridOrientation, people.length) : layout
+  // El modo automático depende de la orientación real del contenedor o de la presentación activa.
+  const effectiveLayout = layout === 'auto'
+    ? (presenter ? 'focus' : autoLayout(gridOrientation, people.length))
+    : layout
+  const gridCount = presenter ? people.length + 1 : people.length
   const nativeRatio = useMemo(() => {
     const known = people.map(person => ratios[person.uid]).filter(ratio => Number.isFinite(ratio) && ratio > 0)
     return known.length ? known.reduce((sum, ratio) => sum + ratio, 0) / known.length : undefined
@@ -238,18 +241,18 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
     return computeGridLayout({
       width: gridSize.width,
       height: gridSize.height,
-      count: people.length,
+      count: gridCount,
       gap: 8,
       ratios: portraitMode
-        ? (people.length >= 5 ? [3 / 4, 4 / 5, 1] : [3 / 4, 4 / 5])
+        ? (gridCount >= 5 ? [3 / 4, 4 / 5, 1] : [3 / 4, 4 / 5])
         : gridOrientation === 'portrait' ? [3 / 4, 4 / 5, 1] : [16 / 9, 4 / 3],
       nativeRatio,
-      maxColumns: portraitMode ? (people.length <= 2 ? 1 : 2) : people.length,
+      maxColumns: portraitMode ? (gridCount <= 2 ? 1 : 2) : gridCount,
       minTileWidth: portraitMode ? 140 : 0,
       maxTileWidth: portraitMode ? 420 : 0,
       allowOverflow: portraitMode,
     })
-  }, [effectiveLayout, gridSize.width, gridSize.height, people.length, gridOrientation, nativeRatio])
+  }, [effectiveLayout, gridSize.width, gridSize.height, gridCount, gridOrientation, nativeRatio])
   const [sidePanel, setSidePanel] = useState<'chat' | 'people' | null>(null)
   const chatVisible = expanded ? sidePanel === 'chat' : desktop ? desktopChatOpen : mobileChatOpen
   // Keep the chat mounted while it animates out, then remove it so the
@@ -334,12 +337,18 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   }, [expanded])
 
   const [selectedUid, setSelectedUid] = useState<string>()
+  const [focusTarget, setFocusTarget] = useState<'presentation' | 'person'>('presentation')
+  useEffect(() => {
+    if (presenter?.peerId) setFocusTarget('presentation')
+  }, [presenter?.peerId])
+  const focusPresentation = Boolean(presenter) && focusTarget === 'presentation'
   const focusedUid = people.find(person => person.uid === selectedUid)?.uid
     ?? people.find(person => person.uid === room.ownerId)?.uid
     ?? viewer.uid
 
   function focusPerson(uid: string) {
     setSelectedUid(uid)
+    setFocusTarget('person')
     setLayout('focus')
     setSidePanel(null)
   }
@@ -357,7 +366,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   function placement(index: number): CSSProperties {
     if (!grid) return {}
     const row = Math.floor(index / grid.columns)
-    const inRow = row === grid.rows - 1 ? people.length - row * grid.columns : grid.columns
+    const inRow = row === grid.rows - 1 ? gridCount - row * grid.columns : grid.columns
     const start = 1 + Math.floor((grid.columns - inRow) / 2) + (index % grid.columns)
     return { gridColumn: `${start} / span 1`, gridRow: `${row + 1}` }
   }
@@ -370,11 +379,21 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
     const peer = peers.find(item => item.media.cameraEnabled)
       ?? peers.find(item => item.media.micEnabled) ?? peers[0]
     return <ParticipantTile key={person.uid} person={person} own={own} host={person.uid === room.ownerId}
-      focused={isFocused} onFocusPerson={presentationVisible ? undefined : () => focusPerson(person.uid)} style={style}
+      focused={isFocused} onFocusPerson={() => focusPerson(person.uid)} style={style}
       onAspectRatio={ratio => rememberRatio(person.uid, ratio)}
       stream={own ? local.stream : peer?.stream}
       media={own ? local.state : { ...(peer?.media ?? mediaOff), screenEnabled: false }}
       status={peer?.status}/>
+  }
+  function presentationTile(isFocused: boolean, style?: CSSProperties) {
+    if (!presenter) return null
+    return <ParticipantTile key={presenter.peerId} presentation own={ownPresentation} focused={isFocused} host={false}
+      onFocusPerson={() => { setFocusTarget('presentation'); setLayout('focus'); setSidePanel(null) }}
+      style={style}
+      person={ownPresentation ? viewer : { uid: presenter.uid, name: presenter.name, avatar: null }}
+      stream={ownPresentation ? share.screen : presentingPeer?.screenStream}
+      media={{ ...mediaOff, screenEnabled: ownPresentation ? share.active : Boolean(presentingPeer?.media.screenEnabled) }}
+      status={presentingPeer?.status} />
   }
   const focusedPerson = people.find(person => person.uid === focusedUid) ?? people[0]
   const secondaryPeople = people.filter(person => person.uid !== focusedPerson?.uid)
@@ -620,24 +639,36 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
                   <div className="room-presentation-view">
                     {presenters.length > 1 && <label className="room-presentation-picker">
                       Pantalla en foco
-                      <select value={presenter.peerId} onChange={event => setSelectedPresentation(event.target.value)}>
+                      <select value={presenter.peerId} onChange={event => {
+                        setSelectedPresentation(event.target.value)
+                        setFocusTarget('presentation')
+                      }}>
                         {presenters.map(item => <option key={item.peerId} value={item.peerId}>
                           {item.peerId === ownPresentationId ? 'Tu pantalla' : 'Pantalla de ' + item.name}
                         </option>)}
                       </select>
                     </label>}
-                    <div className="room-presentation-layout">
-                      <ul className="room-presentation-stage" aria-label={`Presentación (${presentationName})`}>
-                        <ParticipantTile key={presenter.peerId} presentation own={ownPresentation} focused host={false}
-                          person={ownPresentation ? viewer : { uid: presenter.uid, name: presenter.name, avatar: null }}
-                          stream={ownPresentation ? share.screen : presentingPeer?.screenStream}
-                          media={{ ...mediaOff, screenEnabled: ownPresentation ? share.active : Boolean(presentingPeer?.media.screenEnabled) }}
-                          status={presentingPeer?.status} />
+                    {effectiveLayout === 'focus' ? (
+                      <div className="room-presentation-layout">
+                        <ul className="room-presentation-stage" aria-label={focusPresentation ? `Presentación (${presentationName})` : 'Participante principal'}>
+                          {focusPresentation ? presentationTile(true) : focusedPerson && tile(focusedPerson, true)}
+                        </ul>
+                        <ul className="room-presentation-people" aria-label="Participantes en la sala">
+                          {focusPresentation
+                            ? people.map(person => tile(person, false))
+                            : <>
+                                {presentationTile(false)}
+                                {secondaryPeople.map(person => tile(person, false))}
+                              </>}
+                        </ul>
+                      </div>
+                    ) : (
+                      <ul aria-label="Participantes en la sala" className="av-grid" data-layout={effectiveLayout}
+                        data-orientation={gridOrientation} style={gridStyle}>
+                        {presentationTile(false, placement(0))}
+                        {people.map((person, index) => tile(person, false, placement(index + 1)))}
                       </ul>
-                      <ul className="room-presentation-people" aria-label="Participantes en la sala">
-                        {people.map(person => tile(person, false))}
-                      </ul>
-                    </div>
+                    )}
                   </div>
                 ) : effectiveLayout === 'focus' ? (
                 <div className="room-focus-layout" data-orientation={gridOrientation}>
