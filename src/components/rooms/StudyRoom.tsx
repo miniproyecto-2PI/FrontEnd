@@ -14,6 +14,8 @@ import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { MediaIcon, ParticipantTile } from './ParticipantTile'
+import { defaultRoomAudioSettings, RemoteAudio } from './RemoteAudio'
+import type { RoomAudioSettings } from './RemoteAudio'
 import type { useLocalMedia } from '../../hooks/useLocalMedia'
 import { useScreenPresentation } from '../../hooks/useScreenPresentation'
 import { mediaOff } from '../../services/roomMedia'
@@ -217,6 +219,14 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   useEffect(() => { if (removed) stop() }, [removed, stop])
   const people = realtime.participants.some(p => p.uid === viewer.uid)
     ? realtime.participants : [viewer, ...realtime.participants]
+  const [audioSettings, setAudioSettings] = useState<Record<string, RoomAudioSettings>>({})
+  const remotePeople = people.filter(person => person.uid !== viewer.uid)
+  const participantPeers = new Map(remotePeople.map(person => {
+    const peers = realtime.remotePeers.filter(peer => peer.uid === person.uid)
+    const peer = peers.find(item => item.media.cameraEnabled)
+      ?? peers.find(item => item.media.micEnabled) ?? peers[0]
+    return [person.uid, peer]
+  }))
   const roomView = useRef<HTMLDivElement>(null)
   const gridArea = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
@@ -375,14 +385,16 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   }
   function tile(person: Participant, isFocused: boolean, style?: CSSProperties) {
     const own = person.uid === viewer.uid
-    const peers = realtime.remotePeers.filter(peer => peer.uid === person.uid)
-    const peer = peers.find(item => item.media.cameraEnabled)
-      ?? peers.find(item => item.media.micEnabled) ?? peers[0]
+    const peer = participantPeers.get(person.uid)
     return <ParticipantTile key={person.uid} person={person} own={own} host={person.uid === room.ownerId}
       focused={isFocused} onFocusPerson={() => focusPerson(person.uid)} style={style}
       onAspectRatio={ratio => rememberRatio(person.uid, ratio)}
       stream={own ? local.stream : peer?.stream}
       media={own ? local.state : { ...(peer?.media ?? mediaOff), screenEnabled: false }}
+      audio={own ? undefined : {
+        settings: audioSettings[person.uid] ?? defaultRoomAudioSettings,
+        update: settings => setAudioSettings(current => ({ ...current, [person.uid]: settings })),
+      }}
       status={peer?.status}/>
   }
   function presentationTile(isFocused: boolean, style?: CSSProperties) {
@@ -604,7 +616,13 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
         </div>
       </header>
       <div className="study-room-workspace" data-panel={workspacePanel}>
-        {(showRenameNotice || showReconnecting || showConnectionError || showMediaNotice) && <div className="room-notices">
+        <div className="room-notices">
+          {/* Keep remote audio mounted when the presentation changes the participant tiles. */}
+          {connected && remotePeople.map(person => {
+            const peer = participantPeers.get(person.uid)
+            return peer && <RemoteAudio key={person.uid} name={person.name} stream={peer.stream}
+              settings={audioSettings[person.uid] ?? defaultRoomAudioSettings} />
+          })}
           {showRenameNotice && <Alert variant="success" title="Sala actualizada" className="room-toast"
             onDismiss={() => setShowRenameNotice(false)}>Ahora se llama «{room.name}».</Alert>}
           {showReconnecting && <Alert variant="warning" role="alert" className="room-toast"
@@ -617,7 +635,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
             onDismiss={() => setDismissedMediaNotice(local.message)}>
             {local.message} Puedes seguir usando el chat.
           </Alert>}
-        </div>}
+        </div>
         <div className="study-room-people" id="room-people-panel" data-visible={!chatMounted}>
           <section className="study-room-card study-participants" aria-labelledby="room-people-heading">
             <div className="room-view-tools"><h2 id="room-people-heading">Participantes {connected && <span className="study-chip">{realtime.participants.length}</span>}</h2></div>
