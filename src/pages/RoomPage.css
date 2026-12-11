@@ -641,6 +641,14 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
 .room-stage-controls .room-share-control[aria-disabled=true] {
   cursor: not-allowed; background: #edf1f5; color: #4b5765; border-color: #adb8c5;
 }
+.room-share-menu > .room-more-trigger.room-control { background: #1f4e79; color: white; border-color: #1f4e79; }
+.room-share-menu[open] > .room-more-trigger.room-control,
+.room-share-menu > .room-more-trigger.room-control:hover { background: #163a5c; }
+.room-share-menu .room-more-panel {
+  left: 50%; right: auto; transform: translateX(-50%);
+  width: min(14rem, calc(100vw - 1.5rem));
+}
+.room-share-menu .room-more-option[aria-disabled=true] { color: #4b5765; background: #edf1f5; cursor: not-allowed; }
 .room-sharing-status { flex: none; align-self: center; font-size: .8rem; color: #424753; padding-inline: .5rem; }
 .room-presentation-view { display: flex; flex-direction: column; gap: .5rem; }
 .room-presentation-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .875rem; }
@@ -655,7 +663,15 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
 .room-presentation-people { display: grid; align-content: start; gap: .5rem; overflow: auto; }
 .room-presentation-people .av-tile { min-width: 0; }
 .room-presentation-people .av-frame { height: auto; min-height: 0; aspect-ratio: 4 / 3; }
-.room-presentation-people .av-name { max-width: calc(100% - .5rem); }
+/* Only compress labels on presentation thumbnails; leave the main stage and normal grid alone. */
+.room-presentation-people .av-name {
+  inset: auto .3rem .3rem; flex-wrap: nowrap; gap: .2rem; font-size: .72rem; line-height: 1.2;
+}
+.room-presentation-people .av-name strong { min-width: 0; padding: .15rem .28rem; }
+.room-presentation-people .av-name > span {
+  flex: none; gap: 0; padding: .15rem .24rem; font-size: 0; line-height: 1;
+}
+.room-presentation-people .av-name > span svg { width: .72rem; height: .72rem; }
 @media (max-width: 767px) {
   .room-lobby-layout { grid-template-columns: minmax(0, 1fr); }
   .room-presentation-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }

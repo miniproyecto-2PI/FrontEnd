@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { selectPresentationTracks } from '../utils/presentationTracks'
+import { activateScreenCapture } from '../utils/screenCapture'
 
 type Capture = {
   stream: MediaStream
   video: MediaStreamTrack
+  withAudio: boolean
   context?: AudioContext
   output?: MediaStreamAudioDestinationNode
   onEnded: () => void
@@ -64,16 +66,16 @@ export function useScreenPresentation(
     return () => source.disconnect()
   }, [capture, devices])
 
-  async function start(withAudio: boolean) {
-    if (!supported || !connected || busy.current || current.current) return
+  async function pickSource(withAudio: boolean, replacing: boolean) {
+    const previous = current.current
+    if (!supported || !connected || busy.current || Boolean(previous) !== replacing) return
     busy.current = true
     const id = ++sequence.current
     setPending(true)
-    setMessage('')
+    if (!previous) setMessage('')
     let stream: MediaStream | undefined
     let context: AudioContext | undefined
     let draft: Capture | undefined
-    let requestedReservation = false
     let picking = true
     try {
       // Prime audio from the click before the screen picker consumes activation.
@@ -98,22 +100,27 @@ export function useScreenPresentation(
         void context.close().catch(() => {})
         context = undefined
       }
-      draft = { stream, video, context, output, onEnded: () => stop() }
-      requestedReservation = true
-      await reserve()
-      if (id !== sequence.current || video.readyState !== 'live') {
-        unreserve()
-        return
+      draft = {
+        stream, video, withAudio, context, output,
+        onEnded: () => { if (current.current?.video === video) stop() },
       }
-      video.addEventListener('ended', draft.onEnded, { once: true })
-      current.current = draft
-      setCapture(draft)
-      if (withAudio && !sound) setMessage('Compartes la pantalla sin audio del sistema. Tu navegador o la fuente seleccionada no entregó una pista de audio.')
+      await activateScreenCapture(draft, previous, {
+        canActivate: () => id === sequence.current && current.current === previous && video.readyState === 'live',
+        reserve,
+        unreserve,
+        activate(next) {
+          video.addEventListener('ended', next.onEnded, { once: true })
+          current.current = next
+          setCapture(next)
+          setMessage(withAudio && !sound ? 'Compartes la pantalla sin audio del sistema. Tu navegador o la fuente seleccionada no entregó una pista de audio.' : '')
+        },
+        release,
+      })
     } catch (error) {
-      if (requestedReservation) unreserve()
       const cancelled = picking && error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name)
       if (id === sequence.current && !cancelled) {
-        setMessage(!picking && error instanceof Error ? error.message : 'No pudimos compartir tu pantalla. Intenta de nuevo.')
+        setMessage(previous ? 'No pudimos cambiar la fuente. Sigues compartiendo la anterior.'
+          : !picking && error instanceof Error ? error.message : 'No pudimos compartir tu pantalla. Intenta de nuevo.')
       }
     } finally {
       if (!draft || current.current !== draft) {
@@ -138,5 +145,6 @@ export function useScreenPresentation(
   }, [devices, capture])
 
   return { supported, pending, message, screen: capture?.stream, screenTrack: capture?.video ?? null,
-    active: Boolean(capture), outgoing, start, stop }
+    active: Boolean(capture), outgoing, start: (withAudio: boolean) => pickSource(withAudio, false),
+    changeSource: () => pickSource(current.current?.withAudio ?? false, true), stop }
 }
