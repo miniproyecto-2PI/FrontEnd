@@ -162,7 +162,10 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   })
 
   const { setLocal } = realtime
-  const share = useScreenPresentation(local.stream, realtime.connection === 'connected' && !removed,
+  // A brief socket reconnection must not end the presentation: the screen
+  // travels peer to peer and the server keeps it during the reconnection.
+  const share = useScreenPresentation(local.stream,
+    (realtime.connection === 'connected' || realtime.connection === 'reconnecting') && !removed,
     realtime.startScreen, realtime.stopScreen)
   useEffect(() => {
     if (!share.active) {
@@ -618,7 +621,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
       <div className="study-room-workspace" data-panel={workspacePanel}>
         <div className="room-notices">
           {/* Keep remote audio mounted when the presentation changes the participant tiles. */}
-          {connected && remotePeople.map(person => {
+          {!removed && remotePeople.map(person => {
             const peer = participantPeers.get(person.uid)
             return peer && <RemoteAudio key={person.uid} name={person.name} stream={peer.stream}
               settings={audioSettings[person.uid] ?? defaultRoomAudioSettings} />

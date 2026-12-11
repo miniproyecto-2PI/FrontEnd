@@ -27,7 +27,7 @@ function setup(t, id) {
       return this.channel
     }
     getTransceivers() { return this.senders }
-    async createOffer() { return { type: 'offer', sdp: 'offer' } }
+    async createOffer(options) { this.offers = [...(this.offers ?? []), options ?? {}]; return { type: 'offer', sdp: 'offer' } }
     async createAnswer() { return { type: 'answer', sdp: 'answer' } }
     async setLocalDescription(sdp) { this.localDescription = sdp }
     async setRemoteDescription(sdp) {
@@ -50,13 +50,13 @@ function setup(t, id) {
     addTrack(track) { this.tracks.push(track) }
     removeTrack(track) { this.tracks = this.tracks.filter(value => value !== track) }
   }
-  const socket = { id, connected: true, on: (event, handler) => events.set(event, handler),
+  const socket = { id, connected: true, active: true, on: (event, handler) => events.set(event, handler),
     emit: (event, payload) => sent.push([event,payload]),
     timeout: () => ({ emitWithAck: async () => ({ ok:true, data: { iceServers: [] } }) }) }
   let peers = []
   const session = connectRoomMedia(socket, roomId, list => { peers = list })
   t.after(() => session.leave())
-  return { roomId, session, sent, links, peers: () => peers,
+  return { roomId, session, sent, links, socket, peers: () => peers,
     receive: (event, data) => events.get(event)({ roomId, ...data }) }
 }
 
@@ -162,4 +162,89 @@ test('los dos navegadores reciben un estado inicial cuando Realtime solo anuncia
   assert.deepEqual(second.peers()[0].media, enabled)
   second.receive('room:peer-media', { peerId: 'A' })
   assert.deepEqual(second.peers()[0].media, enabled)
+})
+
+const peer = (peerId, media = mediaOff) => ({ peerId, uid: 'uid-' + peerId, media })
+
+test('TS-10: una caída breve del socket no cierra las llamadas y al volver solo se quita a quien salió', async t => {
+  const env = setup(t, 'A')
+  env.receive('room:peers', { peers: [peer('A'), peer('B'), peer('C')] })
+  await flush()
+  assert.equal(env.links.length, 2)
+  env.socket.connected = false
+  env.receive('disconnect', {})
+  assert.ok(env.links.every(link => link.signalingState !== 'closed'))
+  assert.equal(env.peers().length, 2)
+  // Vuelve con otro socket y el servidor conservó su lugar: C salió mientras tanto.
+  env.socket.id = 'A2'
+  env.socket.connected = true
+  env.receive('room:peers', { resumedFrom: 'A', peers: [peer('A2'), peer('B', { micEnabled: true, cameraEnabled: false })] })
+  await flush()
+  assert.equal(env.links.length, 2, 'no crea conexiones nuevas')
+  assert.notEqual(env.links[0].signalingState, 'closed')
+  assert.equal(env.links[1].signalingState, 'closed')
+  assert.deepEqual(env.peers().map(item => [item.peerId, item.media.micEnabled]), [['B', true]])
+})
+
+test('TS-10: si el servidor no conservó su lugar, cierra las llamadas anteriores y negocia de nuevo', async t => {
+  const env = setup(t, 'A')
+  env.receive('room:peers', { peers: [peer('A'), peer('B')] })
+  await flush()
+  env.socket.connected = false
+  env.receive('disconnect', {})
+  env.socket.id = 'A2'
+  env.socket.connected = true
+  env.receive('room:peers', { peers: [peer('A2'), peer('B')] })
+  await flush()
+  assert.equal(env.links.length, 2)
+  assert.equal(env.links[0].signalingState, 'closed')
+  assert.deepEqual(env.sent.filter(([e]) => e === 'webrtc:offer').map(([, p]) => p.to), ['B', 'B'])
+})
+
+test('TS-10: una desconexión intencional sí cierra las llamadas', async t => {
+  const env = setup(t, 'A')
+  env.receive('room:peers', { peers: [peer('A'), peer('B')] })
+  await flush()
+  env.socket.active = false
+  env.receive('disconnect', {})
+  assert.equal(env.links[0].signalingState, 'closed')
+  assert.equal(env.peers().length, 0)
+})
+
+test('TS-10: room:peer-replaced cambia el peerId sin cerrar la conexión ni renegociar', async t => {
+  const env = setup(t, 'A')
+  env.receive('room:peers', { peers: [peer('A'), peer('B')] })
+  await flush()
+  const offers = env.sent.filter(([e]) => e === 'webrtc:offer').length
+  env.receive('room:peer-replaced', { previousPeerId: 'B', peer: peer('B2', { micEnabled: true, cameraEnabled: true }) })
+  assert.equal(env.links.length, 1)
+  assert.notEqual(env.links[0].signalingState, 'closed')
+  assert.deepEqual(env.peers().map(item => [item.peerId, item.media.cameraEnabled]), [['B2', true]])
+  env.receive('webrtc:answer', { from: 'B2', description: { type: 'answer', sdp: 'answer' } })
+  await flush()
+  assert.equal(env.links[0].remoteDescription.type, 'answer')
+  env.links[0].onicecandidate({ candidate: { toJSON: () => ({ candidate: 'c' }) } })
+  assert.equal(env.sent.at(-1)[1].to, 'B2')
+  assert.equal(env.sent.filter(([e]) => e === 'webrtc:offer').length, offers)
+})
+
+test('TS-10: sigue reintentando ICE después del primer fallo y lo reporta al servidor', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const env = setup(t, 'A')
+  env.receive('room:peers', { peers: [peer('A'), peer('B')] })
+  await flush()
+  const pc = env.links[0]
+  pc.connectionState = 'failed'
+  pc.onconnectionstatechange()
+  assert.deepEqual(env.sent.at(-1), ['webrtc:connection-state', { roomId: env.roomId, peerId: 'B', state: 'failed', restarts: 0 }])
+  for (const wait of [1500, 12000, 16000, 20000]) {
+    t.mock.timers.tick(wait)
+    await flush()
+  }
+  const restarts = pc.offers.filter(options => options.iceRestart)
+  assert.equal(restarts.length, 4, 'un reinicio por intento, no solo uno')
+  assert.equal(env.peers()[0].status, 'failed')
+  pc.connectionState = 'connected'
+  pc.onconnectionstatechange()
+  assert.equal(env.peers()[0].status, 'connected')
 })
