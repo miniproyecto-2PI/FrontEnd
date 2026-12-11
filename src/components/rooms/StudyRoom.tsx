@@ -54,6 +54,7 @@ const manageIcon = icon('M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M1
 const editIcon = icon('M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Zm9.5-13.5 4 4', 'room-more-icon')
 const deleteIcon = icon('M5 7h14M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3', 'room-more-icon')
 const switchCameraIcon = icon('M20 11a8 8 0 0 0-14-4M4 4v4h4M4 13a8 8 0 0 0 14 4m2 0v-4h-4', 'room-more-icon')
+const stopSharingIcon = icon('M7 7h10v10H7z', 'room-more-icon')
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
 const modKey = isMac ? '⌘' : 'Ctrl'
 /** Atajos con modificador (WCAG 2.1.4): mismos que usan otras apps de videollamada. */
@@ -633,20 +634,39 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
             <MediaIcon kind={kind} off={!enabled}/><span>{text}</span>
           </button>
         })}
-        <button ref={shareButton} type="button" className="study-exit room-control room-share-control"
-          data-state={share.active ? 'on' : undefined}
+        {share.active ? <RoomMenu className="room-share-menu" summaryClassName="room-control"
+          label={<span>{share.pending ? 'Cambiando…' : 'Presentando'}</span>} icon={screenIcon}
+          menuLabel="Presentando: opciones de pantalla">
+          {close => <>
+            <button type="button" role="menuitem" className="room-more-option room-more-action"
+              aria-disabled={share.pending} onClick={() => {
+                if (share.pending) return
+                close()
+                void share.changeSource()
+              }}>
+              {switchCameraIcon}Presentar otra ventana
+            </button>
+            <button type="button" role="menuitem" className="room-more-option room-more-action room-more-danger"
+              onClick={() => {
+                close()
+                share.stop()
+                requestAnimationFrame(() => shareButton.current?.focus())
+              }}>
+              {stopSharingIcon}Dejar de presentar
+            </button>
+          </>}
+        </RoomMenu> : <button ref={shareButton} type="button" className="study-exit room-control room-share-control"
           aria-describedby="room-sharing-status"
           aria-disabled={Boolean(shareBlockedReason)}
           title={shareBlockedReason}
           onClick={() => {
-            if (share.active) share.stop()
-            else if (!shareBlockedReason) {
+            if (!shareBlockedReason) {
               setShareAudio(false)
               setShareOpen(true)
             }
           }}>
-          {screenIcon}<span>{share.active ? 'Dejar de presentar' : share.pending ? 'Preparando…' : 'Compartir pantalla'}</span>
-        </button>
+          {screenIcon}<span>{share.pending ? 'Preparando…' : 'Compartir pantalla'}</span>
+        </button>}
         <span className="room-controls-sep" aria-hidden="true" />
         <button ref={chatToggle} type="button" className="study-exit room-control room-chat-toggle" aria-controls="room-chat-panel" aria-pressed={chatVisible}
           aria-label={unread > 0 ? `Chat, ${unread} ${unread === 1 ? 'mensaje sin leer' : 'mensajes sin leer'}` : 'Chat'}
