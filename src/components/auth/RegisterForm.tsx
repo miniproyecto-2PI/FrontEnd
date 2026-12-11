@@ -44,7 +44,7 @@ export function RegisterForm({ form }: RegisterFormProps) {
           title={generalAlert.title}
           action={
             generalAlert.action === 'retry' ? (
-              <Button variant="outline" size="sm" onClick={() => void handleSubmit()}>
+              <Button variant="outline" size="sm" disabled={isLoading} onClick={() => void handleSubmit()}>
                 Reintentar
               </Button>
             ) : generalAlert.action === 'login' ? (
@@ -120,17 +120,7 @@ export function RegisterForm({ form }: RegisterFormProps) {
                 disabled={isLoading}
                 required
                 startIcon={<span className="font-semibold text-xs text-slate-400">@</span>}
-                badge={
-                  usernameStatus === 'checking' ? (
-                    <span className="text-slate-400 text-[11px] animate-pulse">
-                      Comprobando disponibilidad…
-                    </span>
-                  ) : usernameStatus === 'available' ? (
-                    <Badge variant="success">✓ Disponible</Badge>
-                  ) : usernameStatus === 'taken' ? (
-                    <Badge variant="error">✕ Ocupado</Badge>
-                  ) : undefined
-                }
+                badge={usernameStatus === 'taken' ? <Badge variant="error">✕ Ocupado</Badge> : undefined}
               />
 
               <fieldset disabled={isLoading} className="grid gap-2">
