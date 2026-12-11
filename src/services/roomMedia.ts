@@ -147,6 +147,18 @@ async function candidateType(pc: RTCPeerConnection) {
   return typeof type === 'string' && CANDIDATE_TYPES.has(type) ? type : undefined
 }
 
+// `MediaStream.addTrack()`/`removeTrack()` called from script do not fire
+// `addtrack`/`removetrack` (only tracks added by the browser do). Components
+// that play or analyse a remote stream listen to those events, so announce
+// every change ourselves; otherwise a player mounted before the remote audio
+// arrives stays silent.
+function announceTrack(stream: MediaStream, type: 'addtrack' | 'removetrack', track: MediaStreamTrack) {
+  if (typeof stream.dispatchEvent !== 'function') return
+  stream.dispatchEvent(typeof MediaStreamTrackEvent === 'function'
+    ? new MediaStreamTrackEvent(type, { track })
+    : new Event(type))
+}
+
 function isMediaState(value: unknown): value is MediaState {
   return typeof value === 'object' && value !== null
     && 'micEnabled' in value && typeof value.micEnabled === 'boolean'
@@ -268,9 +280,15 @@ export function connectRoomMedia(socket: Socket, roomId: string, update: (peers:
       if (!current()) return
       const target = isScreenTransceiver(pc, transceiver) ? remote.screenStream : remote.stream
       for (const current of target.getTracks()) {
-        if (current.kind === track.kind && current !== track) target.removeTrack(current)
+        if (current.kind === track.kind && current !== track) {
+          target.removeTrack(current)
+          announceTrack(target, 'removetrack', current)
+        }
       }
-      target.addTrack(track)
+      if (!target.getTracks().includes(track)) {
+        target.addTrack(track)
+        announceTrack(target, 'addtrack', track)
+      }
       publish()
     }
     pc.onicecandidate = ({ candidate }) => {

@@ -49,6 +49,8 @@ function setup(t, id) {
     getTracks() { return this.tracks }
     addTrack(track) { this.tracks.push(track) }
     removeTrack(track) { this.tracks = this.tracks.filter(value => value !== track) }
+    events = []
+    dispatchEvent(event) { this.events.push(event.type) }
   }
   const socket = { id, connected: true, active: true, on: (event, handler) => events.set(event, handler),
     emit: (event, payload) => sent.push([event,payload]),
@@ -247,4 +249,21 @@ test('TS-10: sigue reintentando ICE después del primer fallo y lo reporta al se
   pc.connectionState = 'connected'
   pc.onconnectionstatechange()
   assert.equal(env.peers()[0].status, 'connected')
+})
+
+test('avisa addtrack y removetrack al llegar las pistas remotas para que el audio se reproduzca', async t => {
+  const env = setup(t, 'B')
+  env.receive('room:peers', { peers: [peer('A'), peer('B')] })
+  env.receive('webrtc:offer', { from: 'A', description: { type: 'offer', sdp: 'offer' } })
+  await flush()
+  const pc = env.links[0]
+  const [audio] = pc.getTransceivers()
+  const stream = env.peers()[0].stream
+  pc.ontrack({ track: { kind: 'audio', id: 'a1' }, transceiver: audio })
+  assert.deepEqual(stream.events, ['addtrack'])
+  pc.ontrack({ track: stream.getTracks()[0], transceiver: audio })
+  assert.deepEqual(stream.events, ['addtrack'], 'la misma pista no se anuncia dos veces')
+  pc.ontrack({ track: { kind: 'audio', id: 'a2' }, transceiver: audio })
+  assert.deepEqual(stream.events, ['addtrack', 'removetrack', 'addtrack'])
+  assert.deepEqual(stream.getTracks().map(track => track.id), ['a2'])
 })
