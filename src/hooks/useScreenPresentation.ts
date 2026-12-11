@@ -90,7 +90,19 @@ export function useScreenPresentation(
       const { CaptureController } = window as Window & { CaptureController?: new () => CaptureFocusController }
       const controller = CaptureController ? new CaptureController() : undefined
       controller?.setFocusBehavior('no-focus-change')
-      const options = { video: true, audio: withAudio, ...(controller && { controller }) }
+      // Never send back the room's own sound: when a whole screen is shared
+      // with system audio it includes the other people's voices, and they
+      // hear themselves. `restrictOwnAudio` removes this tab from the capture;
+      // without it, offer audio for tabs and windows only.
+      const supportedConstraints = (navigator.mediaDevices.getSupportedConstraints?.() ?? {}) as Record<string, boolean | undefined>
+      const restrictOwnAudio = Boolean(supportedConstraints.restrictOwnAudio)
+      const options = {
+        video: true,
+        audio: withAudio && restrictOwnAudio ? { restrictOwnAudio: true } : withAudio,
+        selfBrowserSurface: 'exclude',
+        ...(withAudio && !restrictOwnAudio && { systemAudio: 'exclude' }),
+        ...(controller && { controller }),
+      } as DisplayMediaStreamOptions
       stream = await navigator.mediaDevices.getDisplayMedia(options)
       picking = false
       if (id !== sequence.current) return

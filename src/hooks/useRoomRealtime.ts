@@ -23,12 +23,13 @@ interface RoomEvents {
   'chat:message': (message: ChatMessage) => void
   'media:states': (event: RoomEvent & { presenters?: Presenter[]; presenter?: Presenter | null }) => void
   'room:peer-left': (event: RoomEvent & { peerId: string }) => void
+  'room:peer-replaced': (event: RoomEvent & { previousPeerId: string; peer: { peerId: string } }) => void
   'screen:started': (event: RoomEvent & { presenter: Presenter }) => void
   'screen:stopped': (event: RoomEvent & { presenter: Presenter }) => void
 }
 
 interface ClientEvents {
-  'room:join': (event: RoomEvent, acknowledge: (response: Ack<{ roomId: string }>) => void) => void
+  'room:join': (event: RoomEvent & { previousPeerId?: string }, acknowledge: (response: Ack<{ roomId: string }>) => void) => void
   'chat:send': (event: RoomEvent & { text: string; clientMessageId: string }, acknowledge: (response: Ack<{ id: string }>) => void) => void
   'screen:start': (event: RoomEvent, acknowledge: (response: Ack<{ presenting: boolean }>) => void) => void
   'screen:stop': (event: RoomEvent) => void
@@ -48,6 +49,9 @@ export function useRoomRealtime(roomId: string, handlers: {
   const socketRef = useRef<Socket<RoomEvents, ClientEvents> | null>(null)
   const latestMedia = useRef<Parameters<ReturnType<typeof connectRoomMedia>['setLocal']> | null>(null)
   const joined = useRef(false)
+  // Last socket id that joined the room. After a network drop the server lets
+  // this id be replaced without announcing a departure (TS-10).
+  const lastPeerId = useRef<string | undefined>(undefined)
   const [connection, setConnection] = useState<Connection>('joining')
   const [participants, setParticipants] = useState<Participant[]>([])
   const [generation, setGeneration] = useState(0)
@@ -69,6 +73,7 @@ export function useRoomRealtime(roomId: string, handlers: {
     setFailure('')
     setPresentations(initialPresentations())
     setConnection('joining')
+    lastPeerId.current = undefined
     const socket: Socket<RoomEvents, ClientEvents> = io(url, {
       autoConnect: false,
       timeout: 12_000,
@@ -84,7 +89,8 @@ export function useRoomRealtime(roomId: string, handlers: {
     window.addEventListener('pagehide', session.leave)
 
     socket.on('connect', () => {
-      socket.timeout(12_000).emit('room:join', { roomId }, (timeout, ack) => {
+      const previousPeerId = lastPeerId.current && lastPeerId.current !== socket.id ? lastPeerId.current : undefined
+      socket.timeout(12_000).emit('room:join', { roomId, ...(previousPeerId ? { previousPeerId } : {}) }, (timeout, ack) => {
         if (!active || !socket.connected) return
         if (timeout || !ack?.ok) {
           setFailure(timeout ? 'El servicio en tiempo real no confirmó el ingreso a la sala.' : 'El servicio en tiempo real rechazó el ingreso a la sala.')
@@ -93,6 +99,7 @@ export function useRoomRealtime(roomId: string, handlers: {
           return
         }
         joined.current = true
+        lastPeerId.current = socket.id
         refreshed = false
         setGeneration((value) => value + 1)
         setConnection('connected')
@@ -100,7 +107,9 @@ export function useRoomRealtime(roomId: string, handlers: {
     })
     socket.on('disconnect', () => {
       joined.current = false
-      if (active) setPresentations(initialPresentations())
+      // Presentations keep playing peer to peer while the socket reconnects;
+      // `media:states` replaces them after joining again.
+      if (active && !socket.active) setPresentations(initialPresentations())
       if (active) setConnection(socket.active ? 'reconnecting' : 'error')
     })
     socket.on('connect_error', (error: Error & { data?: { code?: string } }) => {
@@ -174,6 +183,11 @@ export function useRoomRealtime(roomId: string, handlers: {
     socket.on('room:peer-left', event => {
       if (event.roomId === roomId) setPresentations(current => updatePresentations(current, { stopped: event.peerId }))
     })
+    socket.on('room:peer-replaced', event => {
+      if (event.roomId !== roomId) return
+      setPresentations(current => ({ ...current, presenters: current.presenters.map(presenter =>
+        presenter.peerId === event.previousPeerId ? { ...presenter, peerId: event.peer.peerId } : presenter) }))
+    })
     socket.connect()
 
     return () => {
@@ -214,6 +228,6 @@ export function useRoomRealtime(roomId: string, handlers: {
     if (socket?.connected && joined.current) socket.emit('screen:stop', { roomId })
   }, [roomId])
 
-  return { remotePeers, announcement, presentations, ownPeerId: socketRef.current?.id, startScreen, stopScreen,
+  return { remotePeers, announcement, presentations, ownPeerId: socketRef.current?.id ?? lastPeerId.current, startScreen, stopScreen,
     setLocal, connection, failure, participants, generation, send, retry: () => setAttempt((value) => value + 1) }
 }
