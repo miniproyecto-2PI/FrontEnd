@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { selectPresentationTracks } from '../utils/presentationTracks'
 import { activateScreenCapture } from '../utils/screenCapture'
 
+type CaptureFocusController = { setFocusBehavior(behavior: 'no-focus-change'): void }
+
 type Capture = {
   stream: MediaStream
   video: MediaStreamTrack
@@ -85,7 +87,11 @@ export function useScreenPresentation(
           void context.resume().catch(() => {})
         } catch { /* A capture without display audio can still continue. */ }
       }
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: withAudio })
+      const { CaptureController } = window as Window & { CaptureController?: new () => CaptureFocusController }
+      const controller = CaptureController ? new CaptureController() : undefined
+      controller?.setFocusBehavior('no-focus-change')
+      const options = { video: true, audio: withAudio, ...(controller && { controller }) }
+      stream = await navigator.mediaDevices.getDisplayMedia(options)
       picking = false
       if (id !== sequence.current) return
       const [video] = stream.getVideoTracks()
