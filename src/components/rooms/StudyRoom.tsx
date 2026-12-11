@@ -130,6 +130,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   const [shareOpen, setShareOpen] = useState(false)
   const [shareAudio, setShareAudio] = useState(false)
   const shareButton = useRef<HTMLButtonElement>(null)
+  const presentingSummary = useRef<HTMLElement>(null)
   const chat = useRoomChat(room.id)
   const loadHistory = useRef(chat.loadHistory)
 
@@ -158,6 +159,35 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   const { setLocal } = realtime
   const share = useScreenPresentation(local.stream, realtime.connection === 'connected' && !removed,
     realtime.startScreen, realtime.stopScreen)
+  useEffect(() => {
+    if (!share.active) return
+    let frame = 0
+    let announced = false
+
+    function announceWhenFocused() {
+      if (announced) return
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (!document.hasFocus() || document.visibilityState !== 'visible') return
+        const focused = document.activeElement
+        if (!focused || focused === document.body || focused === document.documentElement) {
+          presentingSummary.current?.focus()
+        }
+        announced = true
+        announce('Estás presentando.')
+      })
+    }
+
+    // The native picker can return the stream before focus comes back to the room.
+    window.addEventListener('focus', announceWhenFocused)
+    document.addEventListener('visibilitychange', announceWhenFocused)
+    announceWhenFocused()
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('focus', announceWhenFocused)
+      document.removeEventListener('visibilitychange', announceWhenFocused)
+    }
+  }, [share.active, announce])
   useEffect(() => {
     setLocal(share.outgoing, share.active ? { ...local.state, screenEnabled: true } : local.state, share.screenTrack)
   }, [setLocal, share.outgoing, share.active, share.screenTrack, local.state])
@@ -634,7 +664,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
             <MediaIcon kind={kind} off={!enabled}/><span>{text}</span>
           </button>
         })}
-        {share.active ? <RoomMenu className="room-share-menu" summaryClassName="room-control"
+        {share.active ? <RoomMenu className="room-share-menu" summaryClassName="room-control" summaryRef={presentingSummary}
           label={<span>{share.pending ? 'Cambiando…' : 'Presentando'}</span>} icon={screenIcon}
           menuLabel="Presentando: opciones de pantalla">
           {close => <>

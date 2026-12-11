@@ -163,7 +163,7 @@ export function useRoomRealtime(roomId: string, handlers: {
     socket.on('screen:started', (event) => {
       if (event.roomId !== roomId) return
       setPresentations(current => updatePresentations(current, { started: event.presenter }))
-      setAnnouncement(event.presenter.peerId === socket.id ? 'Estás presentando.' : event.presenter.name + ' está presentando.')
+      if (event.presenter.peerId !== socket.id) setAnnouncement(event.presenter.name + ' está presentando.')
     })
     socket.on('screen:stopped', (event) => {
       if (event.roomId !== roomId) return
