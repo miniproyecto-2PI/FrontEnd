@@ -8,21 +8,13 @@ import type {
   RegisterResponse,
   UserProfile,
 } from '../types/auth'
-import { PRESET_AVATARS } from '../constants/avatars'
 import { extractRefreshToken, parsePasswordLoginResponse } from './passwordLoginResponse'
 import { getApiBaseUrl } from './apiClient'
 import { getAccessToken, saveSessionTokens, tokenUid } from './session'
 import { persistRegisteredAvatar } from './registeredAvatar'
 
-// Registros preexistentes para pruebas de unicidad y simulación offline
-const INITIAL_USERS: Array<{ username: string; email: string; name: string; password?: string }> = [
-  { username: 'ana_01', email: 'ana.martinez@univalle.edu.co', name: 'Ana Martínez', password: 'Estudio2026' },
-  { username: 'mateocardona', email: 'mateo.cardona@udea.edu.co', name: 'Mateo Cardona', password: 'Estudio2026' },
-  { username: 'mateo', email: 'mateo.test@udea.edu.co', name: 'Mateo Test', password: 'Estudio2026' },
-  { username: 'camilarestrepo', email: 'camila.restrepo@unal.edu.co', name: 'Camila Restrepo', password: 'Estudio2026' },
-]
-
-const STORAGE_USERS_KEY = 'estudiemos_registered_users'
+const LEGACY_REGISTRATIONS_KEY = 'estudiemos_registered_users'
+const REGISTER_TIMEOUT_MS = 30_000
 const STORAGE_GOOGLE_PROFILE_KEY = 'estudiemos_google_profile'
 const STORAGE_FAILED_ATTEMPTS_KEY = 'estudiemos_failed_attempts'
 const MAX_FAILED_ATTEMPTS = 5
@@ -66,42 +58,9 @@ export function resetFailedAttempts(): void {
   localStorage.removeItem(STORAGE_FAILED_ATTEMPTS_KEY)
 }
 
-interface StoredUser {
-  username: string
-  email: string
-  name: string
-  password?: string
-  avatar?: string
-}
-
-function getStoredUsers(): StoredUser[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_USERS_KEY)
-    if (!raw) {
-      localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(INITIAL_USERS))
-      return INITIAL_USERS
-    }
-    return JSON.parse(raw) as StoredUser[]
-  } catch {
-    return INITIAL_USERS
-  }
-}
-
-function saveStoredUser(user: StoredUser) {
-  try {
-    const users = getStoredUsers()
-    const index = users.findIndex(
-      (u) => u.email.toLowerCase() === user.email.toLowerCase() || u.username.toLowerCase() === user.username.toLowerCase()
-    )
-    if (index >= 0) {
-      users[index] = { ...users[index], ...user }
-    } else {
-      users.push(user)
-    }
-    localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(users))
-  } catch {
-    // Ignore storage quota
-  }
+/** El registro antiguo persistía contraseñas; no se migran ni se leen. */
+export function purgeLegacyRegisteredUsers() {
+  try { localStorage.removeItem(LEGACY_REGISTRATIONS_KEY) } catch { /* El almacenamiento puede estar bloqueado. */ }
 }
 
 export class AuthError extends Error {
@@ -124,22 +83,6 @@ export class AuthError extends Error {
   }
 }
 
-export async function checkUsernameAvailability(username: string): Promise<boolean> {
-  const clean = username.trim().toLowerCase()
-  if (!clean || clean.length < 3) return true
-
-  const users = getStoredUsers()
-  return !users.some((u) => u.username.toLowerCase() === clean)
-}
-
-export async function checkEmailAvailability(email: string): Promise<boolean> {
-  const clean = email.trim().toLowerCase()
-  if (!clean || !clean.includes('@')) return true
-
-  const users = getStoredUsers()
-  return !users.some((u) => u.email.toLowerCase() === clean)
-}
-
 export async function generateUsernameSuggestions(name: string, email: string): Promise<string[]> {
   const emailPart = email.split('@')[0]?.toLowerCase().replace(/[^a-z0-9]/g, '_') || 'estudiante'
   const domainPart = email.split('@')[1]?.split('.')[0]?.toLowerCase() || 'estudio'
@@ -156,8 +99,8 @@ export async function generateUsernameSuggestions(name: string, email: string): 
 
   const suggestions: string[] = []
   for (const cand of candidates) {
-    const isFree = await checkUsernameAvailability(cand)
-    if (isFree && !suggestions.includes(cand) && cand.length >= 3 && cand.length <= 20) {
+    // Son propuestas de formato; la API valida la disponibilidad al confirmar.
+    if (!suggestions.includes(cand) && /^[a-z0-9_.]{3,20}$/.test(cand)) {
       suggestions.push(cand)
     }
   }
@@ -193,11 +136,12 @@ async function uploadAvatarService(file: File, token: string): Promise<string> {
   return json.data?.avatar || ''
 }
 
-function requestPasswordLogin(baseUrl: string, email: string, password: string) {
+function requestPasswordLogin(baseUrl: string, email: string, password: string, signal?: AbortSignal) {
   return fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ email, password }),
+    signal,
   })
 }
 
@@ -221,172 +165,98 @@ export async function registerUser(formData: RegisterFormData): Promise<Register
     password: formData.password,
   }
 
-  let backendSuccess = false
-  let backendData: unknown = null
-
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), REGISTER_TIMEOUT_MS)
+  let body: unknown
   try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 6000)
-
     const response = await fetch(registerEndpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(backendPayload),
       signal: controller.signal,
     })
-
-    clearTimeout(timeout)
-
-    if (response.ok) {
-      backendSuccess = true
-      backendData = await response.json()
-    } else {
-      const errorJson = (await response.json().catch(() => ({}))) as Record<string, unknown>
-      const errObj = (errorJson.error || errorJson) as Record<string, unknown>
-      const code = (errObj.code || '') as string
-
-      if (response.status === 409 || code === 'USERNAME_TAKEN') {
-        if (code === 'USERNAME_TAKEN' || String(errObj.message).toLowerCase().includes('usuario')) {
-          throw new AuthError('Este nombre de usuario ya está en uso, prueba con otro.', 'USERNAME_TAKEN', 'username')
-        }
+    body = await response.json().catch(() => null)
+    if (controller.signal.aborted) throw controller.signal.reason
+    if (!response.ok) {
+      const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error
+      if (error?.code === 'USERNAME_TAKEN') {
+        throw new AuthError('Este nombre de usuario ya está en uso, prueba con otro.', 'USERNAME_TAKEN', 'username')
+      }
+      if (error?.code === 'EMAIL_IN_USE' || error?.code === 'EMAIL_ALREADY_IN_USE') {
         throw new AuthError('Este correo ya tiene una cuenta. ¿Quieres iniciar sesión?', 'EMAIL_ALREADY_IN_USE', 'email')
       }
-
-      if (response.status === 400) {
-        throw new AuthError(String(errObj.message || 'Datos de registro inválidos.'), 'VALIDATION_ERROR')
+      if (response.status === 400 || response.status === 409) {
+        throw new AuthError(typeof error?.message === 'string' && error.message.trim()
+          ? error.message : 'Revisa los datos del registro e intenta de nuevo.', 'VALIDATION_ERROR')
       }
-
-      if (response.status === 503) {
-        console.warn('[Register] Backend responde 503 (posiblemente Firebase Auth no inicializado en consola). Usando persistencia local de respaldo...')
-      } else if (response.status !== 404) {
-        throw new AuthError(`Error de autenticación con el servidor (${response.status}).`, 'NETWORK_ERROR')
-      }
+      throw new AuthError(response.status === 503
+        ? 'El servicio de registro no está disponible en este momento. Intenta de nuevo en unos minutos.'
+        : response.status === 429
+          ? 'Demasiados intentos. Espera unos minutos antes de volver a intentar.'
+          : 'El servidor no pudo confirmar el registro. Intenta de nuevo.', 'NETWORK_ERROR')
     }
-  } catch (err) {
-    if (err instanceof AuthError) throw err
+  } catch (error) {
+    if (error instanceof AuthError) throw error
+    throw new AuthError(controller.signal.aborted
+      ? 'El servidor tardó demasiado en confirmar el registro. Si ya se creó la cuenta, intenta iniciar sesión; si no, vuelve a intentar.'
+      : 'No pudimos comunicarnos con el servidor. Revisa tu conexión y vuelve a intentar.', 'NETWORK_ERROR')
+  } finally {
+    clearTimeout(timeout)
   }
 
-  if (backendSuccess && backendData) {
-    const res = backendData as Record<string, unknown>
-    // POST /api/auth/register responde como el login: { profile, session } con los tokens,
-    // así se entra al panel (y se sube la foto) sin volver a escribir las credenciales.
-    let session: LoginResponse | null = parsePasswordLoginResponse(backendData)
-    const user = session?.user ?? ((res.data || res.user || res) as UserProfile)
-    let finalAvatar = user.avatar || 'avatar-01'
-    let avatarSaveFailed = false
+  // Confirmar el perfil emitido por la API, incluso si no trae una sesión.
+  const answer = body as { success?: unknown; message?: unknown; data?: UserProfile & { profile?: UserProfile } } | null
+  const user = answer?.data?.profile ?? answer?.data
+  if (answer?.success !== true || !user || typeof user.uid !== 'string' || !user.uid.trim()
+    || typeof user.email !== 'string' || user.email.trim().toLowerCase() !== backendPayload.email
+    || user.provider !== 'password' || user.profileComplete !== true
+    || typeof user.firstName !== 'string' || typeof user.lastName !== 'string' || typeof user.username !== 'string') {
+    throw new AuthError('La API no confirmó la creación de tu cuenta. Intenta de nuevo.', 'NETWORK_ERROR')
+  }
 
-    if (session) {
-      saveSessionTokens({ idToken: session.token, refreshToken: extractRefreshToken(backendData) })
-    } else {
-      // Respaldo para la versión anterior de la API, que solo devolvía el perfil
-      try {
-        const loginResponse = await requestPasswordLogin(baseUrl, backendPayload.email, backendPayload.password)
-        if (loginResponse.ok) {
-          const loginBody: unknown = await loginResponse.json()
-          const parsed = parsePasswordLoginResponse(loginBody)
-          if (parsed && parsed.user.uid === user.uid) {
-            session = parsed
-            saveSessionTokens({ idToken: parsed.token, refreshToken: extractRefreshToken(loginBody) })
-          }
+  let session = parsePasswordLoginResponse(body)
+  if (session && tokenUid(session.token) !== user.uid) session = null
+  if (session) {
+    saveSessionTokens({ idToken: session.token, refreshToken: extractRefreshToken(body) })
+  } else {
+    // Compatibilidad con la API que confirma el perfil sin iniciar sesión.
+    try {
+      const loginResponse = await requestPasswordLogin(baseUrl, backendPayload.email, backendPayload.password, AbortSignal.timeout(10_000))
+      if (loginResponse.ok) {
+        const loginBody: unknown = await loginResponse.json()
+        const parsed = parsePasswordLoginResponse(loginBody)
+        if (parsed?.user.uid === user.uid && tokenUid(parsed.token) === user.uid) {
+          session = parsed
+          saveSessionTokens({ idToken: session.token, refreshToken: extractRefreshToken(loginBody) })
         }
-      } catch {
-        session = null
       }
-    }
+    } catch { /* La cuenta sí fue confirmada: se puede iniciar sesión después. */ }
+  }
 
-    const avatarFile = formData.customAvatarFile
-    if (avatarFile) {
-      try {
-        finalAvatar = await persistRegisteredAvatar(user.uid, async () => session, (token) => uploadAvatarService(avatarFile, token))
-      } catch (e) {
-        avatarSaveFailed = true
-        console.warn('No se pudo guardar la foto de perfil:', e)
-      }
-    }
-
-    // Guardar también en almacenamiento local para inicio de sesión inmediato
-    saveStoredUser({
-      username: backendPayload.username,
-      email: backendPayload.email,
-      name: `${backendPayload.firstName} ${backendPayload.lastName}`,
-      password: backendPayload.password,
-      avatar: finalAvatar,
-    })
-
-    return {
-      user: {
-        ...user,
-        id: user.uid,
-        nombres: user.firstName,
-        apellidos: user.lastName,
-        avatarUrl: finalAvatar,
-        avatar: finalAvatar,
-      },
-      message: typeof res.message === 'string' ? res.message : '¡Tu cuenta está lista!',
-      avatarSaveFailed,
-      sessionStarted: session !== null,
+  let finalAvatar = user.avatar || 'avatar-01'
+  let avatarSaveFailed = false
+  const avatarFile = formData.customAvatarFile
+  if (avatarFile) {
+    try {
+      finalAvatar = await persistRegisteredAvatar(user.uid, async () => session, (token) => uploadAvatarService(avatarFile, token))
+    } catch {
+      avatarSaveFailed = true
     }
   }
-
-  // Simulación segura de persistencia y latencia
-  await new Promise((resolve) => setTimeout(resolve, 1200))
-
-  const existing = getStoredUsers()
-  const lowerUsername = backendPayload.username.toLowerCase()
-  const lowerEmail = backendPayload.email.toLowerCase()
-
-  if (existing.some((u) => u.username.toLowerCase() === lowerUsername)) {
-    throw new AuthError('Este nombre de usuario ya está en uso, prueba con otro.', 'USERNAME_TAKEN', 'username')
-  }
-
-  if (existing.some((u) => u.email.toLowerCase() === lowerEmail)) {
-    throw new AuthError('Este correo ya tiene una cuenta. ¿Quieres iniciar sesión?', 'EMAIL_ALREADY_IN_USE', 'email')
-  }
-
-  const avatarMatch = PRESET_AVATARS.find((a) => a.id === backendPayload.avatar)
-  let customAvatarFinal = avatarMatch?.id || 'avatar-01'
-
-  if (formData.customAvatarPreview) {
-    customAvatarFinal = formData.customAvatarPreview
-  }
-
-  saveStoredUser({
-    username: backendPayload.username,
-    email: backendPayload.email,
-    name: `${backendPayload.firstName} ${backendPayload.lastName}`,
-    password: backendPayload.password,
-    avatar: customAvatarFinal,
-  })
-
-  const created: UserProfile = {
-    uid: `usr_${Date.now()}`,
-    id: `usr_${Date.now()}`,
-    firstName: backendPayload.firstName,
-    lastName: backendPayload.lastName,
-    nombres: backendPayload.firstName,
-    apellidos: backendPayload.lastName,
-    username: backendPayload.username,
-    email: backendPayload.email,
-    avatar: customAvatarFinal,
-    avatarUrl: customAvatarFinal,
-    provider: 'password',
-    profileComplete: true,
-    createdAt: new Date().toISOString(),
-  }
-
   return {
-    user: created,
-    message: '¡Tu cuenta está lista!',
-    sessionStarted: false,
+    user: {
+      ...user, id: user.uid, nombres: user.firstName, apellidos: user.lastName,
+      avatarUrl: finalAvatar, avatar: finalAvatar,
+    },
+    message: typeof answer.message === 'string' ? answer.message : '¡Tu cuenta está lista!',
+    avatarSaveFailed,
+    sessionStarted: session !== null,
   }
 }
 
 /**
  * Inicio de sesión (US-03)
- * Valida credenciales manuales, consulta GET /api/users/me o simula verificación estricta.
+ * Valida credenciales manuales con la API o con Firebase y su perfil confirmado.
  */
 export async function loginUserService(credentials: LoginCredentials): Promise<LoginResponse> {
   const baseUrl = getApiBaseUrl()
@@ -440,7 +310,7 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
     }
   } catch (apiErr) {
     if (apiErr instanceof AuthError) throw apiErr
-    // Si el endpoint aún no está implementado (404) o no hay red, usar respaldo local
+    // Si falla la API, solo se permite el respaldo autenticado de Firebase.
   }
 
   // 3. Si Firebase Client Auth está configurado opcionalmente
@@ -500,56 +370,7 @@ export async function loginUserService(credentials: LoginCredentials): Promise<L
     }
   }
 
-  // 3. Simulación realista offline / local de verificación de credenciales
-  await new Promise((resolve) => setTimeout(resolve, 800))
-
-  if (import.meta.env.PROD) throw new AuthError('No se pudo confirmar la cuenta. Intenta de nuevo.', 'NETWORK_ERROR')
-  const storedUsers = getStoredUsers()
-  const matched = storedUsers.find((u) => u.email.toLowerCase() === cleanEmail)
-
-  // En simulación: se verifica la contraseña registrada o la contraseña demo 'Estudio2026'
-  const isValidTestPassword = matched?.password
-    ? password === matched.password
-    : password === 'Estudio2026' || password === 'password123'
-
-  if (!matched || !isValidTestPassword) {
-    const updated = registerFailedAttempt(cleanEmail)
-    if (updated.lockoutUntil) {
-      throw new AuthError('Demasiados intentos. Espera un momento e intenta de nuevo', 'TOO_MANY_ATTEMPTS')
-    }
-    // Criterio de aceptación: mensaje genérico estricto
-    throw new AuthError('Correo o contraseña incorrectos', 'INVALID_CREDENTIALS')
-  }
-
-  resetFailedAttempts()
-  const token = `token_sim_${Date.now()}`
-  saveSessionTokens({ idToken: token })
-
-  const names = matched.name.split(' ')
-  const firstName = names[0] || 'Estudiante'
-  const lastName = names.slice(1).join(' ') || ''
-
-  const profile: UserProfile = {
-    uid: `usr_${matched.username}`,
-    id: `usr_${matched.username}`,
-    firstName,
-    lastName,
-    nombres: firstName,
-    apellidos: lastName,
-    username: matched.username,
-    email: matched.email,
-    avatar: matched.avatar || 'avatar-01',
-    avatarUrl: matched.avatar || 'avatar-01',
-    provider: 'password',
-    profileComplete: true,
-    createdAt: new Date().toISOString(),
-  }
-
-  return {
-    user: profile,
-    token,
-    message: '¡Bienvenido de nuevo!',
-  }
+  throw new AuthError('No se pudo confirmar la cuenta. Intenta de nuevo.', 'NETWORK_ERROR')
 }
 
 /**
@@ -761,11 +582,6 @@ export async function completeGoogleUsernameService(
       if (response.ok) {
         const json = (await response.json()) as { data: UserProfile }
         const profile = json.data
-        saveStoredUser({
-          username: cleanUsername,
-          email: profile.email,
-          name: `${profile.firstName} ${profile.lastName}`,
-        })
         return {
           ...profile,
           id: profile.uid,
@@ -783,19 +599,9 @@ export async function completeGoogleUsernameService(
     }
   }
 
-  // 2. Simulación de validación de unicidad en servidor
-  await new Promise((resolve) => setTimeout(resolve, 1000))
-
-  const existing = getStoredUsers()
-  if (existing.some((u) => u.username.toLowerCase() === cleanUsername.toLowerCase())) {
-    throw new AuthError('Este nombre de usuario ya está en uso, prueba con otro.', 'USERNAME_TAKEN', 'username')
+  if (!import.meta.env.DEV || !authToken?.startsWith('mock_google_token_')) {
+    throw new AuthError('No pudimos confirmar tu nombre de usuario. Intenta de nuevo.', 'NETWORK_ERROR')
   }
-
-  saveStoredUser({
-    username: cleanUsername,
-    email: user.email,
-    name: `${user.firstName} ${user.lastName}`,
-  })
 
   const completedProfile: UserProfile = {
     ...user,

@@ -3,7 +3,7 @@ import type { FormEvent, RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { PRESET_AVATARS } from '../constants/avatars'
-import { AuthError, checkUsernameAvailability } from '../services/authService'
+import { AuthError } from '../services/authService'
 import type { FormErrors, RegisterFormData, UserProfile } from '../types/auth'
 import {
   getUniversityName,
@@ -18,7 +18,7 @@ export interface GeneralAlertState {
   action?: 'retry' | 'login'
 }
 
-export type UsernameStatus = 'idle' | 'checking' | 'available' | 'taken'
+export type UsernameStatus = 'idle' | 'taken'
 
 export interface UseRegisterFormReturn {
   formData: RegisterFormData
@@ -45,8 +45,8 @@ export interface UseRegisterFormReturn {
   handlePresetAvatarSelect: (id: string) => void
   handleCustomAvatarSelect: (file: File, previewUrl: string) => void
   handleClearCustomAvatar: () => void
-  handleUsernameBlur: () => Promise<void>
-  handleNextStep: () => Promise<void>
+  handleUsernameBlur: () => void
+  handleNextStep: () => void
   handlePrevStep: () => void
   handleSubmit: (e?: FormEvent) => Promise<void>
   handleGoogleSignIn: () => Promise<void>
@@ -79,6 +79,7 @@ export function useRegisterForm(): UseRegisterFormReturn {
   const [avatarSaveFailed, setAvatarSaveFailed] = useState(false)
   const [sessionStarted, setSessionStarted] = useState(true)
   const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>('idle')
+  const submitting = useRef(false)
   const [detectedUniversity, setDetectedUniversity] = useState<string | null>(null)
   const [step, setStep] = useState<1 | 2>(1)
 
@@ -119,7 +120,7 @@ export function useRegisterForm(): UseRegisterFormReturn {
     }
   }
 
-  const handleUsernameBlur = async () => {
+  const handleUsernameBlur = () => {
     const error = validateUsername(formData.username)
     if (error) {
       setErrors((prev) => ({ ...prev, username: error }))
@@ -127,30 +128,11 @@ export function useRegisterForm(): UseRegisterFormReturn {
       return
     }
 
-    setUsernameStatus('checking')
-    try {
-      const isAvailable = await checkUsernameAvailability(formData.username)
-      if (isAvailable) {
-        setUsernameStatus('available')
-        setErrors((prev) => {
-          const next = { ...prev }
-          delete next.username
-          return next
-        })
-      } else {
-        setUsernameStatus('taken')
-        setErrors((prev) => ({
-          ...prev,
-          username: 'Este nombre de usuario ya está en uso, prueba con otro.',
-        }))
-      }
-    } catch {
-      setUsernameStatus('idle')
-    }
   }
 
   const handleChange = (field: keyof RegisterFormData, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
+    if (field === 'username') setUsernameStatus('idle')
 
     const errorKey = field as keyof FormErrors
     if (errors[errorKey]) {
@@ -235,6 +217,7 @@ export function useRegisterForm(): UseRegisterFormReturn {
 
   const handleSubmit = async (e?: FormEvent) => {
     if (e) e.preventDefault()
+    if (submitting.current) return
     setGeneralAlert(null)
 
     const { isValid, errors: validationErrors, firstErrorField } = validateRegisterForm(formData)
@@ -253,6 +236,7 @@ export function useRegisterForm(): UseRegisterFormReturn {
       return
     }
 
+    submitting.current = true
     setIsLoading(true)
 
     try {
@@ -260,12 +244,11 @@ export function useRegisterForm(): UseRegisterFormReturn {
       setAvatarSaveFailed(Boolean(response.avatarSaveFailed))
       setSessionStarted(response.sessionStarted !== false)
       setSuccessUser(response.user)
-      setIsLoading(false)
     } catch (err: unknown) {
-      setIsLoading(false)
-
       if (err instanceof AuthError) {
         if (err.code === 'USERNAME_TAKEN') {
+          setUsernameStatus('taken')
+          setStep(1)
           setErrors((prev) => ({
             ...prev,
             username: 'Este nombre de usuario ya está en uso, prueba con otro.',
@@ -275,7 +258,7 @@ export function useRegisterForm(): UseRegisterFormReturn {
             title: 'Nombre de usuario no disponible',
             message: 'El nombre de usuario ingresado ya pertenece a otra cuenta. Por favor elige uno diferente.',
           })
-          focusFirstErrorField('username')
+          requestAnimationFrame(() => focusFirstErrorField('username'))
           return
         }
 
@@ -297,8 +280,8 @@ export function useRegisterForm(): UseRegisterFormReturn {
         if (err.code === 'NETWORK_ERROR') {
           setGeneralAlert({
             variant: 'error',
-            title: 'Error de conexión',
-            message: 'No pudimos conectarnos con el servidor. Revisa tu conexión a internet e inténtalo nuevamente.',
+            title: 'No pudimos confirmar el registro',
+            message: err.message,
             action: 'retry',
           })
           return
@@ -317,15 +300,19 @@ export function useRegisterForm(): UseRegisterFormReturn {
           action: 'retry',
         })
       }
+    } finally {
+      submitting.current = false
+      setIsLoading(false)
     }
   }
 
-  const handleNextStep = async () => {
+  const handleNextStep = () => {
     const stepErrors: FormErrors = {}
     if (!formData.nombres.trim()) stepErrors.nombres = 'Ingresa tus nombres.'
     if (!formData.apellidos.trim()) stepErrors.apellidos = 'Ingresa tus apellidos.'
     const userErr = validateUsername(formData.username)
     if (userErr) stepErrors.username = userErr
+    else if (usernameStatus === 'taken') stepErrors.username = 'Este nombre de usuario ya está en uso, prueba con otro.'
 
     if (Object.keys(stepErrors).length > 0) {
       setErrors((prev) => ({ ...prev, ...stepErrors }))
@@ -335,27 +322,10 @@ export function useRegisterForm(): UseRegisterFormReturn {
       return
     }
 
-    setUsernameStatus('checking')
-    try {
-      const isFree = await checkUsernameAvailability(formData.username)
-      if (!isFree) {
-        setUsernameStatus('taken')
-        setErrors((prev) => ({
-          ...prev,
-          username: 'Este nombre de usuario ya está en uso, prueba con otro.',
-        }))
-        usernameRef.current?.focus()
-        return
-      }
-      setUsernameStatus('available')
-      setErrors({})
-      setGeneralAlert(null)
-      setStep(2)
-      setTimeout(() => emailRef.current?.focus(), 50)
-    } catch {
-      setUsernameStatus('idle')
-      setStep(2)
-    }
+    setErrors({})
+    setGeneralAlert(null)
+    setStep(2)
+    setTimeout(() => emailRef.current?.focus(), 50)
   }
 
   const handlePrevStep = () => {

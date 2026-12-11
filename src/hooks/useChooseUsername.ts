@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import {
   AuthError,
-  checkUsernameAvailability,
   generateUsernameSuggestions,
 } from '../services/authService'
 import { validateUsername } from '../utils/validators'
@@ -16,8 +15,7 @@ export function useChooseUsername() {
   const target = (state as { from?: { pathname?: string } } | null)?.from?.pathname || '/panel'
   const { user, completeUsername, cancelGoogleAuth, isAuthenticated, profileComplete } = useAuth()
 
-  const [username, setUsername] = useState('')
-  const [status, setStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle')
+  const [username, setUsernameValue] = useState('')
   const [error, setError] = useState<string | undefined>(undefined)
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -47,45 +45,14 @@ export function useChooseUsername() {
     }
   }, [user])
 
-  // Validación de disponibilidad con debounce al escribir
-  useEffect(() => {
-    if (!username.trim()) {
-      setStatus('idle')
-      setError(undefined)
-      return
-    }
-
-    const formatError = validateUsername(username)
-    if (formatError) {
-      setError(formatError)
-      setStatus('idle')
-      return
-    }
-
-    setError(undefined)
-    setStatus('checking')
-
-    const timer = setTimeout(async () => {
-      try {
-        const isFree = await checkUsernameAvailability(username)
-        if (isFree) {
-          setStatus('available')
-          setError(undefined)
-        } else {
-          setStatus('taken')
-          setError('El nombre @' + username + ' ya está en uso. Elige uno diferente o prueba una sugerencia.')
-        }
-      } catch {
-        setStatus('idle')
-      }
-    }, 400)
-
-    return () => clearTimeout(timer)
-  }, [username])
+  // Al escribir se valida el formato, no la disponibilidad. La API decide al enviar.
+  const setUsername = (value: string) => {
+    setUsernameValue(value)
+    setError(value.trim() ? validateUsername(value) ?? undefined : undefined)
+  }
 
   const handleSelectSuggestion = (suggestion: string) => {
     setUsername(suggestion)
-    setError(undefined)
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -107,7 +74,6 @@ export function useChooseUsername() {
       setIsLoading(false)
       if (err instanceof AuthError) {
         if (err.code === 'USERNAME_TAKEN') {
-          setStatus('taken')
           setError('El nombre @' + username + ' ya está en uso. Elige uno diferente o prueba una sugerencia.')
           return
         }
@@ -128,7 +94,6 @@ export function useChooseUsername() {
     user,
     username,
     setUsername,
-    status,
     error,
     suggestions,
     isLoading,

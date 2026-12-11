@@ -12,7 +12,6 @@ export interface UsernameSelectionFormProps {
   onBack: () => void
   onSelectSuggestion: (suggestion: string) => void
   suggestions: string[]
-  status: 'idle' | 'checking' | 'available' | 'taken'
   error?: string
   isLoading: boolean
 }
@@ -25,7 +24,6 @@ export function UsernameSelectionForm({
   onBack,
   onSelectSuggestion,
   suggestions,
-  status,
   error,
   isLoading,
 }: UsernameSelectionFormProps) {
@@ -101,19 +99,13 @@ export function UsernameSelectionForm({
                   ${
                     error
                       ? 'border-red-500 focus:border-red-600 focus:ring-1 focus:ring-red-500'
-                      : status === 'available'
-                      ? 'border-emerald-500 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500'
                       : 'border-[#cbd5e1] hover:border-slate-400 focus:border-[#1f4e79] focus:ring-1 focus:ring-[#1f4e79]'
                   }
                   focus:outline-none disabled:bg-slate-50 disabled:text-slate-400`}
               />
 
               <div className="absolute right-3 flex items-center pointer-events-none">
-                {status === 'checking' ? (
-                  <span className="inline-block w-4 h-4 border-2 border-[#1f4e79] border-t-transparent rounded-full animate-spin" />
-                ) : status === 'available' ? (
-                  <span className="text-emerald-600 font-bold text-sm">✓</span>
-                ) : error ? (
+                {error ? (
                   <span className="text-red-600 font-bold text-sm">✕</span>
                 ) : null}
               </div>
@@ -124,13 +116,9 @@ export function UsernameSelectionForm({
               <Alert variant="error" className="mt-2 text-xs">
                 {error}
               </Alert>
-            ) : status === 'available' ? (
-              <p className="text-xs font-medium text-emerald-700 flex items-center gap-1.5 mt-0.5">
-                <span>✓</span> Este nombre está libre
-              </p>
             ) : (
               <p className="text-[11px] text-slate-500 mt-0.5">
-                3 a 20 caracteres: letras minúsculas, números y guion bajo. Otros estudiantes podrán verlo.
+                De 3 a 20 caracteres. La disponibilidad se verifica al guardar.
               </p>
             )}
           </div>

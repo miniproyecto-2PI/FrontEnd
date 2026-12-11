@@ -9,7 +9,6 @@ export function ChooseUsernamePage() {
     user,
     username,
     setUsername,
-    status,
     error,
     suggestions,
     isLoading,
@@ -42,7 +41,6 @@ export function ChooseUsernamePage() {
           onBack={() => setShowExitModal(true)}
           onSelectSuggestion={handleSelectSuggestion}
           suggestions={suggestions}
-          status={status}
           error={error}
           isLoading={isLoading}
         />
