@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  blockTabSessionRestore,
+  canRestoreTabSession,
+  clearSessionTokens,
   getAccessToken,
   getActiveUser,
   getRefreshToken,
+  hasUnexpiredAccessToken,
   saveActiveUser,
   saveSessionTokens,
   tokenUid,
@@ -85,4 +89,30 @@ test('identifica al titular de un ID token y descarta tokens simulados o incompl
   assert.equal(tokenUid('header.' + payload + '.firma'), 'cuenta-nueva')
   assert.equal(tokenUid('token_sim_123'), null)
   assert.equal(tokenUid(null), null)
+})
+
+test('no ofrece tokens expirados o sin vencimiento en la recuperación entre pestañas', () => {
+  const signed = claims => 'header.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.firma'
+  assert.equal(hasUnexpiredAccessToken(signed({ sub: 'ana', exp: 60 }), 59_999), true)
+  assert.equal(hasUnexpiredAccessToken(signed({ sub: 'ana', exp: 60 }), 60_000), false)
+  assert.equal(hasUnexpiredAccessToken(signed({ sub: 'ana' }), 1), false)
+})
+
+test('una pestaña solo puede restaurar una sesión si no tiene cuenta ni cerró sesión explícitamente', () => {
+  const storage = installStorage()
+  try {
+    assert.equal(canRestoreTabSession(), true)
+    saveSessionTokens({ idToken: 'token-de-otra-cuenta' })
+    assert.equal(canRestoreTabSession(), false)
+    clearSessionTokens()
+    saveActiveUser('{"uid":"cuenta-b"}')
+    assert.equal(canRestoreTabSession(), false)
+    saveActiveUser(null)
+    blockTabSessionRestore()
+    assert.equal(canRestoreTabSession(), false)
+    saveSessionTokens({ idToken: 'nuevo-acceso-explícito' })
+    clearSessionTokens()
+    assert.equal(canRestoreTabSession(), true)
+    assert.equal(storage.localValues.size, 0)
+  } finally { storage.restore() }
 })

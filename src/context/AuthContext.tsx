@@ -10,11 +10,18 @@ import {
 } from '../services/authService'
 import { auth, isFirebaseConfigured } from '../config/firebase'
 import { signOut } from 'firebase/auth'
+import { getApiBaseUrl } from '../services/apiClient'
+import { requestTabSession, respondToTabSessions, restoreTabSession, TAB_SESSION_CHANNEL } from '../services/tabSession'
+import type { TabSession } from '../services/tabSession'
 import {
   SESSION_EXPIRED_EVENT,
+  blockTabSessionRestore,
+  canRestoreTabSession,
   clearSessionTokens,
   getAccessToken,
   getActiveUser,
+  getRefreshToken,
+  hasUnexpiredAccessToken,
   saveActiveUser,
   tokenUid,
   saveSessionTokens,
@@ -38,21 +45,93 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
+function readTabUser(): UserProfile | null {
+  try {
+    const value = getActiveUser()
+    return value ? JSON.parse(value) as UserProfile : null
+  } catch { return null }
+}
+
+function shareableSession(): TabSession | null {
+  const idToken = getAccessToken()
+  const uid = tokenUid(idToken)
+  if (!uid || !idToken || !hasUnexpiredAccessToken(idToken) || readTabUser()?.uid !== uid) return null
+  return { uid, idToken, refreshToken: getRefreshToken() }
+}
+
+async function verifyTabSession(session: TabSession, signal: AbortSignal): Promise<UserProfile | null> {
+  if (tokenUid(session.idToken) !== session.uid) return null
+  const response = await fetch(`${getApiBaseUrl()}/api/users/me`, {
+    signal, cache: 'no-store',
+    headers: { Authorization: `Bearer ${session.idToken}`, Accept: 'application/json' },
+  })
+  if (!response.ok) return null
+  const body = await response.json() as { data?: UserProfile } | null
+  const profile = body?.data
+  return profile?.uid === session.uid && typeof profile.profileComplete === 'boolean' ? profile : null
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
 
   useEffect(() => {
-    try {
-      const stored = getActiveUser()
-      const profile: UserProfile | null = stored ? JSON.parse(stored) : null
-      const token = getAccessToken()
-      const uid = tokenUid(token)
-      setUser(token && (uid === profile?.uid || (import.meta.env.DEV && !uid)) ? profile : null)
-    } catch {
-      setUser(null)
+    const profile = readTabUser()
+    const token = getAccessToken()
+    const uid = tokenUid(token)
+    if (token && profile && (uid === profile.uid || (import.meta.env.DEV && !uid))) setUser(profile)
+
+    if (typeof BroadcastChannel !== 'function') {
+      setIsLoading(false)
+      return
     }
-    setIsLoading(false)
+    let channel: BroadcastChannel
+    let tabId: string
+    try {
+      tabId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+      channel = new BroadcastChannel(TAB_SESSION_CHANNEL)
+    } catch {
+      setIsLoading(false)
+      return
+    }
+    const stopResponding = respondToTabSessions(channel, tabId, shareableSession)
+    if (!canRestoreTabSession()) {
+      setIsLoading(false)
+      return () => { stopResponding(); channel.close() }
+    }
+
+    const attempt = new AbortController()
+    const timeout = window.setTimeout(() => attempt.abort(), 7000)
+    let mounted = true
+    void restoreTabSession({
+      signal: attempt.signal,
+      canRestore: canRestoreTabSession,
+      request: () => requestTabSession(channel, tabId, attempt.signal),
+      validate: verifyTabSession,
+      store: (session, restored) => {
+        saveSessionTokens(session)
+        const stored = JSON.stringify(restored)
+        saveActiveUser(stored)
+        if (getAccessToken() !== session.idToken || getActiveUser() !== stored) {
+          clearSessionTokens()
+          saveActiveUser(null)
+          throw new Error('Esta pestaña no tiene almacenamiento de sesión disponible.')
+        }
+      },
+    }).then(restored => {
+      if (mounted && restored && tokenUid(getAccessToken()) === restored.uid) setUser(restored)
+    }).finally(() => {
+      window.clearTimeout(timeout)
+      if (mounted) setIsLoading(false)
+    })
+
+    return () => {
+      mounted = false
+      window.clearTimeout(timeout)
+      attempt.abort()
+      stopResponding()
+      channel.close()
+    }
   }, [])
 
   const persistUser = (newUser: UserProfile | null) => {
@@ -116,6 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
     clearSessionTokens()
+    blockTabSessionRestore()
     persistUser(null)
   }
 
@@ -124,6 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleExpired = () => {
       clearSessionTokens()
+      blockTabSessionRestore()
       persistUser(null)
     }
     window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired)

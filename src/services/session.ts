@@ -10,6 +10,7 @@
 export const ACCESS_TOKEN_KEY = 'estudiemos_auth_token'
 export const REFRESH_TOKEN_KEY = 'estudiemos_refresh_token'
 export const ACTIVE_USER_KEY = 'estudiemos_active_session'
+const TAB_RESTORE_BLOCK_KEY = 'estudiemos_tab_restore_blocked'
 
 /** Evento global que el AuthContext escucha para cerrar la sesión cuando vence. */
 export const SESSION_EXPIRED_EVENT = 'estudiemos:session-expired'
@@ -56,15 +57,25 @@ function write(key: string, value: string | null) {
   }
 }
 
-/** Identifica al dueño local de un token. La API verifica su firma. */
-export function tokenUid(token: string | null): string | null {
+function tokenClaims(token: string | null): { sub?: unknown; exp?: unknown } | null {
   if (!token) return null
   try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
-    return typeof payload.sub === 'string' ? payload.sub : null
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
   } catch {
     return null
   }
+}
+
+/** Identifica al dueño local de un token. La API verifica su firma. */
+export function tokenUid(token: string | null): string | null {
+  const uid = tokenClaims(token)?.sub
+  return typeof uid === 'string' ? uid : null
+}
+
+/** Filtra ofertas obsoletas; no sustituye la validación de la API. */
+export function hasUnexpiredAccessToken(token: string | null, now = Date.now()) {
+  const expires = tokenClaims(token)?.exp
+  return typeof expires === 'number' && Number.isFinite(expires) && expires * 1000 > now
 }
 
 export function getAccessToken(): string | null {
@@ -87,6 +98,16 @@ export function saveActiveUser(value: string | null) {
 export function saveSessionTokens(tokens: { idToken: string; refreshToken?: string | null }) {
   write(ACCESS_TOKEN_KEY, tokens.idToken)
   write(REFRESH_TOKEN_KEY, tokens.refreshToken ?? null)
+  write(TAB_RESTORE_BLOCK_KEY, null)
+}
+
+/** Do not re-enter a signed-out tab using another tab's account. */
+export function blockTabSessionRestore() {
+  write(TAB_RESTORE_BLOCK_KEY, '1')
+}
+
+export function canRestoreTabSession() {
+  return !getAccessToken() && !getActiveUser() && !read(TAB_RESTORE_BLOCK_KEY)
 }
 
 export function clearSessionTokens() {
