@@ -135,7 +135,7 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
   }, [own, status])
   const name = presentation ? `Presentación (${own ? 'Tú' : person.name})` : person.name + (own ? ' (Tú)' : '')
   const label = presentation ? name
-    : 'Video de ' + name + ', micrófono ' + (media.micEnabled ? 'encendido' : 'apagado') + ', cámara ' + (media.cameraEnabled ? 'encendida' : 'apagada')
+    : 'Video de ' + name + (host ? ' (anfitrión)' : '') + ', micrófono ' + (media.micEnabled ? 'encendido' : 'apagado') + ', cámara ' + (media.cameraEnabled ? 'encendida' : 'apagada')
   function resumePlayback() {
     const el = video.current
     if (!el) return
@@ -150,13 +150,16 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
       {!showVideo && <UserAvatar firstName={person.name} avatar={person.avatar} className="av-avatar"/>}
       {showVideo && blocked && <button type="button" className="av-resume"
         onClick={resumePlayback}>Reproducir video</button>}
-      <div className="av-name"><strong>{name}</strong>{host && !presentation && <HostBadge/>}
+      <div className="av-name"><strong>{name}</strong>
         {!media.micEnabled && !presentation && <span className="av-muted" aria-hidden="true"><MediaIcon kind="audio" off/>Silenciado</span>}
       </div>
       {onFocusPerson && <button type="button" className="av-focus" aria-label={'Mostrar a ' + name + ' en la pantalla principal'}
         aria-pressed={focused} onClick={onFocusPerson}/>}
     </div>
+    {/* E2-08: la etiqueta de anfitrión va arriba a la izquierda y el volumen a la
+        derecha, en la misma fila, para que el botón no la tape en recuadros pequeños. */}
     <div className="av-controls">
+      {host && !presentation && <span className="av-host"><HostBadge/></span>}
       {audio && <details className="av-volume" onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
       }} onKeyDown={event => {
@@ -167,8 +170,11 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
           event.currentTarget.querySelector('summary')?.focus()
         }
       }}>
-        <summary className="av-control" aria-label={'Volumen de ' + name} title={'Volumen de ' + name}>
+        {/* E2-17: el volumen se ve junto al ícono; el nombre accesible incluye ese texto (WCAG 2.5.3). */}
+        <summary className="av-control av-volume-trigger" title={'Volumen de ' + name}>
           <MediaIcon kind="volume" off={audio.settings.muted}/>
+          <span className="sr-only">Volumen de {name}: </span>
+          <span className="av-volume-value">{audio.settings.muted ? 'Sin sonido' : `${audio.settings.volume}%`}</span>
         </summary>
         <div className="av-volume-panel">
           <label>Volumen de {name} <output>{audio.settings.volume}%</output>

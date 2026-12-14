@@ -5,8 +5,8 @@ import { Alert } from '../ui/Alert'
 import { Badge } from '../ui/Badge'
 import { PhotoUploadControls } from '../ui/PhotoUploadControls'
 import { UserAvatar } from '../ui/UserAvatar'
+import { AvatarPicker } from '../ui/AvatarPicker'
 import { RegisterHeader } from './RegisterHeader'
-import { PRESET_AVATARS } from '../../constants/avatars'
 import type { UseRegisterFormReturn } from '../../hooks/useRegisterForm'
 
 export interface RegisterFormProps {
@@ -123,33 +123,12 @@ export function RegisterForm({ form }: RegisterFormProps) {
                 badge={usernameStatus === 'taken' ? <Badge variant="error">✕ Ocupado</Badge> : undefined}
               />
 
-              <fieldset disabled={isLoading} className="grid gap-2">
-                <legend className="mb-2 text-xs font-semibold tracking-wide text-[#102c40]">Avatar de perfil</legend>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                  {PRESET_AVATARS.slice(0, 6).map(({ id, label }) => (
-                    <label key={id} className="relative cursor-pointer">
-                      <input
-                        className="peer sr-only"
-                        type="radio"
-                        name="preset-avatar"
-                        value={id}
-                        checked={selectedAvatar === id}
-                        onChange={() => form.handlePresetAvatarSelect(id)}
-                      />
-                      <span className="flex flex-col items-center gap-1.5 rounded-xl border border-[#dbe7f0] bg-white p-2 text-center
-                        hover:bg-[#eef6fc] peer-checked:border-[#1f4e79] peer-checked:bg-[#e7f1fb]
-                        peer-focus-visible:ring-2 peer-focus-visible:ring-[#1f4e79] peer-focus-visible:ring-offset-2">
-                        <UserAvatar avatar={id} className="size-10 sm:size-11" />
-                        <span className="text-[11px] font-semibold text-[#102c40]">{label.split(' (')[0]}</span>
-                        <span className="sr-only">{label.slice(label.indexOf(' ('))}</span>
-                      </span>
-                      {selectedAvatar === id && (
-                        <span aria-hidden="true" className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-[#1f4e79] text-[10px] text-white">✓</span>
-                      )}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <AvatarPicker
+                name="preset-avatar"
+                value={selectedAvatar}
+                onChange={(id) => form.handlePresetAvatarSelect(id)}
+                disabled={isLoading}
+              />
 
               <fieldset disabled={isLoading} className="flex flex-col gap-2">
                 <legend className="text-xs font-semibold tracking-wide text-[#102c40]">

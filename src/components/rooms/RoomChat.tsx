@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Button } from '../ui/Button'
 import { Alert } from '../ui/Alert'
 import { UserAvatar } from '../ui/UserAvatar'
@@ -23,7 +24,7 @@ const closeIcon = <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24"
 </svg>
 const time = new Intl.DateTimeFormat('es-CO', { hour: 'numeric', minute: '2-digit' })
 
-export function RoomChat({ chat, author, connected, send, visible, onUnreadChange, onClose }: {
+export function RoomChat({ chat, author, connected, send, visible, onUnreadChange, onClose, notice }: {
   chat: ReturnType<typeof useRoomChat>
   author: Participant
   connected: boolean
@@ -31,6 +32,8 @@ export function RoomChat({ chat, author, connected, send, visible, onUnreadChang
   visible: boolean
   onUnreadChange?: (count: number) => void
   onClose?: () => void
+  /** Aviso fijo bajo el encabezado (p. ej. alguien está presentando, E2-09). */
+  notice?: ReactNode
 }) {
   const [text, setText] = useState('')
   const [newCount, setNewCount] = useState(0)
@@ -117,6 +120,7 @@ export function RoomChat({ chat, author, connected, send, visible, onUnreadChang
           {closeIcon}
         </button>}
       </div>
+      {notice}
       <div className="study-chat-history relative">
         <div ref={list} tabIndex={0} aria-label="Historial de mensajes" className="study-chat-scroll"
           onScroll={(event) => {

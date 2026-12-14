@@ -383,7 +383,7 @@
   overflow-x: auto; overflow-y: hidden; padding-bottom: .15rem;
 }
 .room-session .room-focus-layout[data-orientation=portrait] .av-focus-strip > li {
-  flex: 0 0 clamp(4.5rem, 22vw, 7rem); height: clamp(4.5rem, 22vw, 7rem); aspect-ratio: auto;
+  flex: 0 0 clamp(8.5rem, 44%, 11rem); height: clamp(6.25rem, 30vw, 8rem); aspect-ratio: auto;
 }
 
 .room-session[data-expanded=true] {
@@ -578,12 +578,9 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
   font: 700 1rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em;
 }
 
-/* Aviso «Solo estás tú»: flota sobre el video sin quitarle altura. */
+/* Aviso «Solo estás tú» (E2-15): franja sobre la cuadrícula, sin tapar el video. */
 .room-session .study-participants { position: relative; }
-.room-alone {
-  position: absolute; z-index: 5; top: 3.4rem; left: 50%; transform: translateX(-50%);
-  width: min(calc(100% - 2rem), 34rem); box-shadow: 0 10px 28px #001e2d2e;
-}
+.room-alone { flex: none; padding: .6rem .75rem; }
 @media (max-width: 559px) {
   .room-alone { flex-wrap: wrap; }
 }
@@ -678,6 +675,48 @@ main:has(.room-session) > div { width: 100%; max-width: none; height: 100%; marg
   .room-lobby-layout { grid-template-columns: minmax(0, 1fr); }
   .room-presentation-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .room-presentation-people { display: flex; }
-  .room-presentation-people > li { flex: 0 0 7rem; }
+  /* E2-08: dos recuadros por fila visible, con espacio para el nombre y las etiquetas. */
+  .room-presentation-people > li { flex: 0 0 min(11rem, calc(50% - .25rem)); }
   .room-presentation-people .av-volume-panel { top: auto; bottom: calc(100% + .2rem); }
 }
+
+/* Recuadros pequeños (tiras): controles compactos que siguen midiendo más de 24 px (WCAG 2.5.8). */
+.room-presentation-people .av-control,
+.room-session .av-focus-strip .av-control { height: 2rem; min-width: 2rem; padding-inline: .3rem; font-size: .7rem; }
+.room-presentation-people .av-host > span,
+.room-session .av-focus-strip .av-host > span { padding: .15rem .4rem; font-size: .68rem; }
+
+/* E2-07: franja «Estás presentando» / «… está presentando» junto al título de participantes. */
+.room-presenting {
+  display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; max-width: 100%;
+  padding: .3rem .35rem .3rem .7rem; border: 1px solid #9cc0e3; border-radius: .75rem;
+  background: #eaf5ff; color: #00375e; font-size: .875rem;
+}
+.room-presenting > svg { flex: none; }
+.room-presenting-text { margin: 0; min-width: 0; line-height: 1.3; }
+.room-presenting-text span { color: #424753; }
+.room-presenting[data-own=true] { border-color: #1f4e79; background: #1f4e79; color: white; }
+.room-presenting[data-own=true] .room-presenting-text span { color: #e3eefa; }
+.room-presenting-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.room-presenting-button {
+  min-height: 2.5rem; padding: .35rem .75rem; border: 1px solid #1f4e79; border-radius: .5rem;
+  background: white; color: #1f4e79; font-size: .8125rem; font-weight: 700; cursor: pointer;
+}
+.room-presenting-button:hover { background: #d6e3f2; }
+.room-presenting-button[aria-disabled=true] { cursor: wait; opacity: .75; }
+.room-presenting-stop { border-color: #ffdad6; background: #ffdad6; color: #93000a; }
+.room-presenting-stop:hover { background: #ffc8c1; }
+.room-session .room-presenting[data-own=true] :focus-visible { outline: 3px solid white; outline-offset: 2px; }
+.room-presenting[data-where=chat] { flex: none; margin: .5rem .75rem 0; }
+@media (max-width: 767px) {
+  .room-view-tools .room-presenting { flex-basis: 100%; }
+}
+
+/* P03-04: durante una presentación, menos márgenes para que la pantalla compartida ocupe más. */
+.room-session .study-participants:has(.room-presentation-view) { padding: .4rem; gap: .4rem; }
+.room-session .room-presentation-view { gap: .4rem; }
+.room-session .room-presentation-layout { gap: .4rem; }
+@media (min-width: 768px) {
+  .room-session .room-presentation-layout { grid-template-columns: minmax(0, 1fr) clamp(6.5rem, 12vw, 10rem); }
+}
+.room-session .room-presentation-stage .av-tile { border-color: #0b2540; background: #0b2540; }
