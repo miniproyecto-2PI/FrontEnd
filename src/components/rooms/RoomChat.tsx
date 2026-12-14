@@ -164,7 +164,10 @@ export function RoomChat({ chat, author, connected, send, visible, onUnreadChang
                     <p className="study-message-text">{message.text}</p>
                     {'delivery' in message && (message.delivery === 'sending'
                       ? <p role="status" className="text-sm text-[#424753]">Enviando…</p>
-                      : <p role="alert" className="mt-1 text-right text-sm text-[#BA1A1A]">No enviado ·{' '}
+                      : <p role="alert" className="mt-1 text-right text-sm text-[#BA1A1A]">
+                        {message.failure === 'rate-limited'
+                          ? 'No enviado: estás enviando mensajes muy rápido. Espera unos segundos y vuelve a intentarlo. · '
+                          : 'No enviado · '}
                         <button type="button" className="min-h-6 font-semibold underline underline-offset-2 disabled:opacity-60"
                           disabled={!connected} onClick={() => void chat.deliver(message, send)}>Reintentar</button>
                       </p>)}

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { getRoomHistory } from '../services/roomService'
 import type { ChatMessage, Participant } from '../services/roomService'
+import { isChatRateLimited } from '../utils/chatErrors'
 
 export interface PendingMessage extends ChatMessage {
   delivery: 'sending' | 'failed'
+  /** TS-11: el servidor frenó una ráfaga de mensajes (TOO_MANY_REQUESTS). */
+  failure?: 'rate-limited'
 }
 
 function merge(current: ChatMessage[], incoming: ChatMessage[]) {
@@ -84,7 +87,7 @@ export function useRoomChat(roomId: string) {
   async function deliver(message: PendingMessage, send: (text: string, clientId: string) => Promise<string>) {
     if (sending.current.has(message.id)) return
     sending.current.add(message.id)
-    setPending((current) => [...current.filter(({ id }) => id !== message.id), { ...message, delivery: 'sending' }])
+    setPending((current) => [...current.filter(({ id }) => id !== message.id), { ...message, delivery: 'sending', failure: undefined }])
     try {
       const id = await send(message.text, message.id)
       if (!knownIds.current.has(id)) {
@@ -93,8 +96,9 @@ export function useRoomChat(roomId: string) {
         if (!request.current) void loadHistory()
       }
       setPending((current) => current.filter((item) => item.id !== message.id))
-    } catch {
-      setPending((current) => current.map((item) => item.id === message.id ? { ...item, delivery: 'failed' } : item))
+    } catch (error) {
+      const failure = isChatRateLimited(error) ? 'rate-limited' as const : undefined
+      setPending((current) => current.map((item) => item.id === message.id ? { ...item, delivery: 'failed', failure } : item))
     } finally {
       sending.current.delete(message.id)
     }
