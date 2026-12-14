@@ -16,8 +16,20 @@ export function HostBadge() {
   )
 }
 
+export function GuestBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#D6E3F2] px-2.5 py-1 text-xs font-semibold text-[#0B2540]">
+      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+        <circle cx="12" cy="8" r="4" />
+        <path strokeLinecap="round" d="M4 21a8 8 0 0116 0" />
+      </svg>
+      Participante
+    </span>
+  )
+}
+
 /** Tarjeta de sala del panel (US-06): nombre, rol, ID con "Copiar ID" y "Entrar a la sala". */
-export function RoomCard({ room, actions }: { room: Room; actions?: ReactNode }) {
+export function RoomCard({ room, actions, role = 'host' }: { room: Room; actions?: ReactNode; role?: 'host' | 'guest' }) {
   const created = formatRoomDate(room.createdAt)
   const headingId = `room-${room.id}-name`
 
@@ -38,7 +50,7 @@ export function RoomCard({ room, actions }: { room: Room; actions?: ReactNode })
         ) : (
           <span />
         )}
-        <HostBadge />
+        {role === 'host' ? <HostBadge /> : <GuestBadge />}
       </div>
 
       <h3 id={headingId} className="text-xl font-semibold text-[#001E2D] [overflow-wrap:anywhere] font-['Plus_Jakarta_Sans',sans-serif]">

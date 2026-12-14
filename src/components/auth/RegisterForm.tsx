@@ -116,7 +116,7 @@ export function RegisterForm({ form }: RegisterFormProps) {
                 onChange={(e) => handleChange('username', e.target.value)}
                 onBlur={handleUsernameBlur}
                 error={errors.username}
-                helperText="De 3 a 20 caracteres; letras, números, punto o guion bajo. Sin espacios."
+                helperText="De 3 a 20 caracteres: letras, números, punto (.) o guion bajo (_), sin espacios. Por ejemplo: maria_gomez."
                 disabled={isLoading}
                 required
                 startIcon={<span className="font-semibold text-xs text-slate-400">@</span>}
@@ -287,12 +287,13 @@ export function RegisterForm({ form }: RegisterFormProps) {
               />
 
               {/* HONOR CODE */}
-              <p className="text-[11px] text-[#617487] leading-relaxed mt-1">
-                Al continuar, confirmas que aceptas el{' '}
-                <span className="text-[#1f4e79] font-medium underline">
-                  código de honor académico
-                </span>{' '}
-                y las normativas de colaboración de Estudiemos.
+              <p className="text-xs text-[#526679] leading-relaxed mt-1">
+                Al continuar, aceptas los{' '}
+                <Link to="/terminos-de-servicio" target="_blank" rel="noreferrer"
+                  className="text-[#1f4e79] font-semibold underline underline-offset-2">
+                  Términos de servicio (se abren en una pestaña nueva)
+                </Link>{' '}
+                de Estudiemos.
               </p>
 
               {/* BOTONES ACCIÓN: SUBMIT & VOLVER */}
@@ -326,7 +327,7 @@ export function RegisterForm({ form }: RegisterFormProps) {
 
                 {isLoading && (
                   <p className="text-xs text-center text-[#526679] mt-2 animate-pulse" role="status">
-                    Configurando tu biblioteca personal y grupos académicos…
+                    Creando tu cuenta. Si el servidor estaba inactivo, puede tardar hasta un minuto…
                   </p>
                 )}
               </div>

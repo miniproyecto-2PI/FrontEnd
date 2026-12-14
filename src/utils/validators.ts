@@ -32,6 +32,24 @@ export function validateUsername(username: string): string | null {
   return null
 }
 
+/** Letras (con tildes y ñ), espacios, apóstrofo y guion. */
+const PERSON_NAME_REGEX = /^[\p{L}\p{M}]+(?:[ '’-][\p{L}\p{M}]+)*$/u
+
+/**
+ * E2-10: nombres y apellidos con al menos 2 letras y sin números ni símbolos.
+ * La API solo exige de 1 a 50 caracteres; esta regla es más estricta y compatible.
+ */
+export function validatePersonName(value: string, label: 'nombres' | 'apellidos'): string | null {
+  const trimmed = value.trim().replace(/\s+/g, ' ')
+  if (!trimmed) return `Escribe tus ${label}.`
+  if (trimmed.length > 50) return `Tus ${label} pueden tener máximo 50 caracteres.`
+  if (!PERSON_NAME_REGEX.test(trimmed)) {
+    return `Escribe tus ${label} solo con letras, sin números ni símbolos. Por ejemplo: ${label === 'nombres' ? 'María José' : 'Gómez Díaz'}.`
+  }
+  if (trimmed.replace(/[^\p{L}]/gu, '').length < 2) return `Tus ${label} deben tener al menos 2 letras.`
+  return null
+}
+
 export function validateEmail(email: string): string | null {
   const trimmed = email.trim()
   if (!trimmed) {
@@ -60,23 +78,15 @@ export function validateRegisterForm(data: RegisterFormData): { isValid: boolean
   const errors: FormErrors = {}
   let firstErrorField: keyof RegisterFormData | null = null
 
-  // Nombres
-  const nombresTrim = data.nombres.trim()
-  if (!nombresTrim) {
-    errors.nombres = 'Ingresa tus nombres (máximo 50 caracteres).'
-    if (!firstErrorField) firstErrorField = 'nombres'
-  } else if (nombresTrim.length > 50) {
-    errors.nombres = 'Los nombres no pueden superar los 50 caracteres.'
+  // Nombres y apellidos (E2-10)
+  const nombresError = validatePersonName(data.nombres, 'nombres')
+  if (nombresError) {
+    errors.nombres = nombresError
     if (!firstErrorField) firstErrorField = 'nombres'
   }
-
-  // Apellidos
-  const apellidosTrim = data.apellidos.trim()
-  if (!apellidosTrim) {
-    errors.apellidos = 'Ingresa tus apellidos (máximo 50 caracteres).'
-    if (!firstErrorField) firstErrorField = 'apellidos'
-  } else if (apellidosTrim.length > 50) {
-    errors.apellidos = 'Los apellidos no pueden superar los 50 caracteres.'
+  const apellidosError = validatePersonName(data.apellidos, 'apellidos')
+  if (apellidosError) {
+    errors.apellidos = apellidosError
     if (!firstErrorField) firstErrorField = 'apellidos'
   }
 

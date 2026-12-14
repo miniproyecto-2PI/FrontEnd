@@ -40,3 +40,35 @@
   font-size: 1rem;
   line-height: 1.65;
 }
+
+.info-sections p + p {
+  margin-top: 10px;
+}
+
+.info-sections ol,
+.info-sections ul {
+  margin: 0;
+  padding-left: 1.4rem;
+  color: #526679;
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+.info-sections ol {
+  list-style: decimal;
+}
+
+.info-sections ul {
+  list-style: disc;
+}
+
+.info-sections li + li {
+  margin-top: 4px;
+}
+
+.info-sections a {
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

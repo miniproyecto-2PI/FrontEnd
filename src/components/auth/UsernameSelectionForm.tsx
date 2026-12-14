@@ -69,7 +69,7 @@ export function UsernameSelectionForm({
             Elige tu nombre de usuario
           </h1>
           <p className="mt-1.5 text-xs sm:text-sm text-[#526679]">
-            Este identificador único te representará en salas de estudio, foros y grupos colaborativos.
+            Este identificador único te representará en tus salas de estudio.
           </p>
         </div>
 
@@ -80,13 +80,13 @@ export function UsernameSelectionForm({
               <label htmlFor="google-username" className="text-xs font-semibold tracking-wide text-[#102c40]">
                 Nombre de usuario <span className="text-red-600 font-bold">*</span>
               </label>
-              <span className={`text-[11px] font-mono ${charCount > 20 ? 'text-red-600 font-bold' : 'text-slate-400'}`}>
-                {charCount}/20
+              <span className={`text-xs font-mono ${charCount > 20 ? 'text-red-700 font-bold' : 'text-[#526679]'}`}>
+                {charCount}/20<span className="sr-only"> caracteres</span>
               </span>
             </div>
 
             <div className="relative flex items-center">
-              <span className="absolute left-3.5 text-xs font-bold text-slate-400 select-none">@</span>
+              <span className="absolute left-3.5 text-xs font-bold text-[#526679] select-none" aria-hidden="true">@</span>
               <input
                 id="google-username"
                 type="text"
@@ -95,6 +95,8 @@ export function UsernameSelectionForm({
                 disabled={isLoading}
                 onChange={(e) => onChange(e.target.value.toLowerCase().replace(/\s/g, ''))}
                 placeholder="tu_usuario"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'google-username-error google-username-hint' : 'google-username-hint'}
                 className={`w-full min-h-[48px] pl-8 pr-10 py-2.5 text-sm rounded-lg bg-white text-[#102c40] placeholder:text-slate-400 border transition-colors
                   ${
                     error
@@ -111,15 +113,17 @@ export function UsernameSelectionForm({
               </div>
             </div>
 
-            {/* STATUS BADGE OR ERROR */}
-            {error ? (
-              <Alert variant="error" className="mt-2 text-xs">
-                {error}
-              </Alert>
-            ) : (
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                De 3 a 20 caracteres. La disponibilidad se verifica al guardar.
-              </p>
+            {/* P03-01: el formato se explica antes de escribir; las mayúsculas pasan a minúsculas */}
+            <p id="google-username-hint" className="text-xs text-[#526679] mt-0.5">
+              De 3 a 20 caracteres: minúsculas, números, punto (.) o guion bajo (_). Si escribes mayúsculas, las cambiamos a
+              minúsculas. La disponibilidad se verifica al guardar.
+            </p>
+            {error && (
+              <div id="google-username-error">
+                <Alert variant="error" className="mt-1 text-xs">
+                  {error}
+                </Alert>
+              </div>
             )}
           </div>
 

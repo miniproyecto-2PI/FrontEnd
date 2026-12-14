@@ -4,7 +4,7 @@ import { Header } from './components/common/Header'
 import { Footer } from './components/common/Footer'
 import { PageShell } from './components/common/PageShell'
 import { AuthProvider, useAuth } from './context/AuthContext'
-import { HomePage, benefits } from './pages/HomePage'
+import { HomePage, benefits, steps } from './pages/HomePage'
 import { BaseTechnicalPage } from './pages/BaseTechnicalPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { LoginPage } from './pages/LoginPage'
@@ -17,6 +17,7 @@ import { LiveAnnouncerProvider } from './components/ui/LiveAnnouncer'
 import { ProfilePage } from './pages/ProfilePage'
 import { RoomPage } from './pages/RoomPage'
 import { InformationPage } from './pages/InformationPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Inicio',
@@ -24,6 +25,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/como-funciona': 'Cómo funciona',
   '/ingresar': 'Iniciar sesión',
   '/login': 'Iniciar sesión',
+  '/recuperar-contrasena': 'Recuperar contraseña',
   '/auth/google/callback': 'Conectando con Google',
   '/registro': 'Registrarse',
   '/elegir-usuario': 'Elegir nombre de usuario',
@@ -35,7 +37,8 @@ const ROUTE_TITLES: Record<string, string> = {
   '/salas/nueva': 'Crear una Sala',
   '/salas/unirse': 'Unirse a una Sala',
   '/ayuda': 'Ayuda',
-  '/accesibilidad': 'Accesibilidad',
+  '/accesibilidad': 'Declaración de accesibilidad',
+  '/privacidad': 'Privacidad',
   '/terminos-de-servicio': 'Términos de servicio',
   '/base-tecnica': 'Base técnica',
 }
@@ -104,14 +107,31 @@ function App() {
             element={
               <PageShell
                 title="Cómo funciona"
-                description="Después del registro, reúne a tu grupo en una sala de estudio."
-              />
+                description="Después del registro, reúne a tu grupo en una sala de estudio en tres pasos."
+              >
+                <ol className="simple-list how-it-works">
+                  {steps.map((step, index) => (
+                    <li key={step.title}>
+                      <h2>
+                        <span aria-hidden="true">{String(index + 1).padStart(2, '0')} · </span>
+                        {step.title}
+                      </h2>
+                      <p>{step.text}</p>
+                    </li>
+                  ))}
+                </ol>
+                <p className="how-it-works-more">
+                  ¿Tienes dudas sobre permisos, compartir pantalla o atajos? <Link className="text-link" to="/ayuda">Consulta la Ayuda</Link>.
+                </p>
+              </PageShell>
             }
           />
           <Route path="/salas" element={<SalasLanding />} />
           {/* US-03: Ruta de inicio de sesión con correo y Google (/ingresar y /login) */}
           <Route path="/ingresar" element={<LoginPage />} />
           <Route path="/login" element={<Navigate to="/ingresar" replace />} />
+          {/* E1-01: enlace para crear una contraseña nueva (Firebase Authentication) */}
+          <Route path="/recuperar-contrasena" element={<ForgotPasswordPage />} />
           {/* Vuelta del OAuth 2.0 de Google: canjea el ticket de un solo uso del backend */}
           <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
           {/* US-01: Ruta de registro con los 4 estados y componentes base TS-06 */}
@@ -164,10 +184,9 @@ function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/ayuda"
-            element={<PageShell title="Ayuda" description="Información de apoyo para las personas usuarias." />}
-          />
+          {/* E2-02: preguntas frecuentes por tarea */}
+          <Route path="/ayuda" element={<InformationPage topic="ayuda" />} />
+          <Route path="/privacidad" element={<InformationPage topic="privacidad" />} />
           <Route
             path="/accesibilidad"
             element={<InformationPage topic="accesibilidad" />}

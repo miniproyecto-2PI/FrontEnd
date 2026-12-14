@@ -66,7 +66,7 @@ test('un timeout del registro informa error y no escribe credenciales', async t 
     signal.addEventListener('abort', () => reject(signal.reason), { once: true })
   }))
   const result = assert.rejects(registerUser(form), { code: 'NETWORK_ERROR', message: /tardó/i })
-  t.mock.timers.tick(40_000)
+  t.mock.timers.tick(61_000)
   await result
   assert.equal(localStorage.size, 0)
 })

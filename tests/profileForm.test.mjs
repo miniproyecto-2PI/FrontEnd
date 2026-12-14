@@ -78,3 +78,12 @@ test('iniciales para el avatar por defecto', () => {
   assert.equal(initialsOf('mateo', 'cardona'), 'MC')
   assert.equal(initialsOf('', ''), 'E')
 })
+
+test('E2-10: nombres y apellidos solo con letras y al menos 2', () => {
+  const short = validateProfileDraft({ ...saved, firstName: 'A', lastName: '1234' }, { canEditEmail: false })
+  assert.match(short.firstName, /al menos 2 letras/)
+  assert.match(short.lastName, /solo con letras/)
+  const valid = validateProfileDraft({ ...saved, firstName: 'María José', lastName: "O'Neil Peña-Díaz" }, { canEditEmail: false })
+  assert.equal(valid.firstName, undefined)
+  assert.equal(valid.lastName, undefined)
+})

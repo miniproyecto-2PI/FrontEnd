@@ -6,6 +6,7 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { CreateRoomDialog } from '../components/rooms/CreateRoomDialog'
 import { RoomCard } from '../components/rooms/RoomCard'
+import { JoinedRoomsSection } from '../components/rooms/JoinedRoomsSection'
 import { ManageRoomDialog, RoomManagementButtons } from '../components/rooms/ManageRoomDialog'
 import type { ManageRoomAction } from '../components/rooms/ManageRoomDialog'
 import { ApiError } from '../services/apiErrors'
@@ -265,6 +266,8 @@ export function DashboardPage({ openCreate = false, focusJoin = false }: Dashboa
             </ul>
           )}
         </section>
+
+        {user?.uid && <JoinedRoomsSection uid={user.uid} />}
       </div>
 
       {action && <ManageRoomDialog action={action} returnFocusRef={actionTrigger} onClose={() => setAction(undefined)}
