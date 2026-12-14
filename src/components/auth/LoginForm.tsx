@@ -127,6 +127,17 @@ export function LoginForm({ form, onNavigateRegister }: LoginFormProps) {
             isPassword
           />
 
+          {/* E1-01: recuperar la contraseña */}
+          <div className="-mt-1 flex justify-end">
+            <Link
+              to="/recuperar-contrasena"
+              state={{ email: formData.email.trim() }}
+              className="inline-flex min-h-6 items-center rounded px-1 text-xs font-semibold text-[#1f4e79] underline-offset-4 hover:underline"
+            >
+              ¿Olvidaste tu contraseña?
+            </Link>
+          </div>
+
           {/* REMEMBER ME CHECKBOX */}
           <div className="flex items-center gap-2 pt-0.5">
             <input

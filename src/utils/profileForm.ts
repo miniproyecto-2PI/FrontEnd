@@ -1,4 +1,4 @@
-import { validateEmail, validateUsername } from './validators.ts'
+import { validateEmail, validatePersonName, validateUsername } from './validators.ts'
 
 /**
  * Lógica pura del formulario "Mi Perfil" (US-04): detección de cambios, validación
@@ -79,10 +79,7 @@ export function buildProfilePatch(
 }
 
 function validateName(value: string, label: 'nombres' | 'apellidos'): string | null {
-  const trimmed = value.trim()
-  if (!trimmed) return `Escribe tus ${label}.`
-  if (trimmed.length > NAME_MAX_LENGTH) return `Tus ${label} pueden tener máximo ${NAME_MAX_LENGTH} caracteres.`
-  return null
+  return validatePersonName(value, label)
 }
 
 /** Mismas reglas de US-01; la API vuelve a validar (fuente de verdad). */

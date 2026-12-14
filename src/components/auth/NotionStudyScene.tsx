@@ -71,7 +71,7 @@ export function NotionStudyScene({ isFadingOut = false }: NotionStudySceneProps)
           El espacio colaborativo donde las ideas toman forma
         </h2>
         <p className="text-sm text-[#526679] mt-2 leading-relaxed">
-          Salas virtuales en tiempo real, tableros compartidos y técnicas de enfoque diseñadas por y para estudiantes.
+          Salas de estudio en tiempo real con chat e historial, video y pantalla compartida, pensadas por y para estudiantes.
         </p>
       </div>
     </div>

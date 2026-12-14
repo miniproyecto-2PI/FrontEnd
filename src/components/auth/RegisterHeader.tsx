@@ -54,7 +54,7 @@ export function RegisterHeader({ isLoading, step, onGoogleClick }: RegisterHeade
       <p className="mt-1.5 text-xs sm:text-sm text-[#526679]">
         {step === 1
           ? 'Personaliza cómo te verán tus compañeros en las salas de estudio'
-          : 'Ingresa tu correo y contraseña para proteger tu biblioteca personal'}
+          : 'Con tu correo y tu contraseña podrás entrar a tus salas desde cualquier equipo'}
       </p>
 
       {/* GOOGLE SIGN-UP BUTTON (Visible solo en el paso 1) */}

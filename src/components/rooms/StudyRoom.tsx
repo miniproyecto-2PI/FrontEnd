@@ -644,8 +644,10 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
             <p className="sr-only">Selecciona un recuadro para ver a esa persona en grande.</p>
             {connected && people.length === 1 && !aloneDismissed && !showCreatedNotice && !permissionOpen &&
               <Alert variant="info" title="Solo estás tú en la sala" className="room-alone"
-                action={<CopyRoomIdButton roomId={room.id} roomName={room.name} />} onDismiss={() => setAloneDismissed(true)}>
-                Comparte el ID <strong className="font-mono tracking-wider">{room.id}</strong> para que tu grupo se una.
+                action={<span className="flex flex-wrap gap-2"><CopyRoomIdButton roomId={room.id} roomName={room.name} />
+                  <CopyRoomIdButton kind="link" roomId={room.id} roomName={room.name} /></span>}
+                onDismiss={() => setAloneDismissed(true)}>
+                Comparte el ID <strong className="font-mono tracking-wider">{room.id}</strong> o el enlace para que tu grupo se una.
               </Alert>}
             <div className="room-grid-area" ref={gridArea}>
               {joining && <div role="status">
@@ -742,7 +744,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
                 close()
                 void share.changeSource()
               }}>
-              {switchCameraIcon}Presentar otra ventana
+              {switchCameraIcon}<span className="room-more-text">Cambiar lo que presentas
+                <small>Reemplaza lo que estás mostrando</small></span>
             </button>
             <button type="button" role="menuitem" className="room-more-option room-more-action room-more-danger"
               onClick={() => {
@@ -814,10 +817,12 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
       <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title="Ayuda de la sala" returnFocusRef={helpReturn} closeOnBackdrop>
         <div className="room-help">
           <h3>Invita a tu grupo</h3>
-          <p>Comparte el ID de la sala. Tu grupo lo escribe en su panel, en «ID de la sala para unirte».</p>
+          <p>Comparte el ID o el enlace de la sala. El ID se escribe en el panel, en «ID de la sala para unirte»; el enlace
+            abre la sala directamente.</p>
           <div className="room-code">
             <code className="room-code-value">{room.id}</code>
             <CopyRoomIdButton roomId={room.id} roomName={room.name} />
+            <CopyRoomIdButton kind="link" roomId={room.id} roomName={room.name} />
           </div>
           <h3>Atajos de teclado</h3>
           <dl className="room-shortcuts">

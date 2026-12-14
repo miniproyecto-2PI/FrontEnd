@@ -7,6 +7,13 @@ export const benefits = [
   { icon: '▣', title: 'Video y pantalla compartida', text: 'Resuelve ejercicios en equipo y comparte tus materiales durante la sesión.' },
 ]
 
+/** Los tres pasos del inicio; /como-funciona los repite con más detalle (E2-05). */
+export const steps = [
+  { title: 'Registrarse', text: 'Usa tu correo o tu cuenta de Google para preparar tu espacio de estudio.' },
+  { title: 'Crea o únete a una Sala', text: 'Inicia una sala para tu materia o entra con el ID de 8 caracteres que te compartió tu grupo.' },
+  { title: 'Estudia con tu grupo', text: 'Conversen por chat, actívense el micrófono y la cámara y compartan pantalla para resolver juntos.' },
+]
+
 export function HomePage() {
   const { isAuthenticated, isLoading } = useAuth()
 
@@ -118,21 +125,13 @@ export function HomePage() {
           <p>Empieza a colaborar en tres pasos sencillos.</p>
         </div>
         <ol className="steps-grid">
-          <li>
-            <span className="step-number">01</span>
-            <h3>Registrarse</h3>
-            <p>Usa tu correo para preparar tu espacio de estudio.</p>
-          </li>
-          <li>
-            <span className="step-number">02</span>
-            <h3>Crea o únete a una Sala</h3>
-            <p>Inicia una sala para tu materia o entra con el código de invitación.</p>
-          </li>
-          <li>
-            <span className="step-number">03</span>
-            <h3>Estudia con tu grupo</h3>
-            <p>Conversen, compartan ideas y trabajen en equipo.</p>
-          </li>
+          {steps.map((step, index) => (
+            <li key={step.title}>
+              <span className="step-number">{String(index + 1).padStart(2, '0')}</span>
+              <h3>{step.title}</h3>
+              <p>{step.text}</p>
+            </li>
+          ))}
         </ol>
       </section>
       <section className="cta-section">
@@ -153,13 +152,6 @@ export function HomePage() {
           ✳
         </div>
       </section>
-      <div className="api-section">
-        <p className="base-link">
-          <Link className="text-link" to="/base-tecnica">
-            Ver estado de la base técnica →
-          </Link>
-        </p>
-      </div>
     </main>
   )
 }

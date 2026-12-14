@@ -29,7 +29,7 @@ export function RoomCreatedNotice({ roomId, onDismiss }: { roomId: string; onDis
           <strong>¡Tu sala está lista para estudiar!</strong>
           <code className="rounded-full bg-[#EAF5FF] px-2 py-0.5 text-xs tracking-wide">{roomId}</code>
         </div>
-        <p>Comparte este código o el enlace con tu grupo de estudio.</p>
+        <p>Comparte el código (se escribe en el panel) o el enlace (abre la sala directamente).</p>
       </div>
       <div className="col-start-2 row-start-2 sm:col-start-3 sm:row-start-1">
         <Button size="sm" icon={copyIcon} onClick={() => void copyLink()}>

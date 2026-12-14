@@ -168,7 +168,7 @@ export function useLoginForm(): UseLoginFormReturn {
         if (err.code === 'INVALID_CREDENTIALS') {
           setGeneralAlert({
             variant: 'error',
-            message: 'El correo o la contraseña no coinciden. Revisá ambos datos e intentá de nuevo.',
+            message: 'El correo o la contraseña no coinciden. Revisa ambos datos e inténtalo de nuevo.',
           })
           return
         }

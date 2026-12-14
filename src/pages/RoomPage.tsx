@@ -7,6 +7,7 @@ import { RoomLobby } from '../components/rooms/RoomLobby'
 import { useLocalMedia } from '../hooks/useLocalMedia'
 import { ApiError } from '../services/apiErrors'
 import { getRoom } from '../services/roomService'
+import { rememberJoinedRoom } from '../services/joinedRooms'
 import type { Room } from '../services/roomService'
 import { normalizeRoomCode } from '../utils/rooms'
 import './RoomPage.css'
@@ -67,6 +68,12 @@ function RoomPageContent({ roomId }: { roomId: string }) {
       })
     return () => controller.abort()
   }, [roomId, attempt])
+
+  // E2-03: las salas ajenas quedan en el panel, en «Salas a las que te uniste».
+  const readyRoom = state.status === 'ready' ? state.room : null
+  useEffect(() => {
+    if (readyRoom && user?.uid) rememberJoinedRoom(user.uid, readyRoom)
+  }, [readyRoom, user?.uid])
 
   useEffect(() => {
     if (state.status === 'ready') return

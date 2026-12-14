@@ -14,7 +14,7 @@ import { getAccessToken, saveSessionTokens, tokenUid } from './session'
 import { persistRegisteredAvatar } from './registeredAvatar'
 
 const LEGACY_REGISTRATIONS_KEY = 'estudiemos_registered_users'
-const REGISTER_TIMEOUT_MS = 30_000
+const REGISTER_TIMEOUT_MS = 60_000
 const STORAGE_GOOGLE_PROFILE_KEY = 'estudiemos_google_profile'
 const STORAGE_FAILED_ATTEMPTS_KEY = 'estudiemos_failed_attempts'
 const MAX_FAILED_ATTEMPTS = 5

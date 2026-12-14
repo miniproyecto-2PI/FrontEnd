@@ -8,7 +8,6 @@ const publicLinks = [
   ['/beneficios', 'Beneficios'],
   ['/como-funciona', 'Cómo funciona'],
   ['/salas', 'Salas'],
-  ['/base-tecnica', 'Base técnica'],
 ] as const
 
 // Con sesión iniciada la navegación se centra en el trabajo del estudiante (prototipo Sprint 2)
