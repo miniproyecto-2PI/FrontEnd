@@ -42,11 +42,9 @@ export function RoomLobby({ room, viewer, local, onJoin }: {
         </div>
         <div className="room-lobby-controls" role="group" aria-label="Probar dispositivos">
           <Button variant={micEnabled ? 'secondary' : 'danger-outline'} aria-pressed={micEnabled}
-            disabled={local.pending} onClick={() => local.toggle('audio')} icon={<MediaIcon kind="audio" off={!micEnabled} />}
-            aria-label="Micrófono">Micrófono: {micEnabled ? 'encendido' : 'apagado'}</Button>
+            disabled={local.pending} onClick={() => local.toggle('audio')} icon={<MediaIcon kind="audio" off={!micEnabled} />}>Micrófono: {micEnabled ? 'encendido' : 'apagado'}</Button>
           <Button variant={cameraEnabled ? 'secondary' : 'danger-outline'} aria-pressed={cameraEnabled}
-            disabled={local.pending} onClick={() => local.toggle('video')} icon={<MediaIcon kind="video" off={!cameraEnabled} />}
-            aria-label="Cámara">Cámara: {cameraEnabled ? 'encendida' : 'apagada'}</Button>
+            disabled={local.pending} onClick={() => local.toggle('video')} icon={<MediaIcon kind="video" off={!cameraEnabled} />}>Cámara: {cameraEnabled ? 'encendida' : 'apagada'}</Button>
         </div>
         {local.pending && <p className="room-lobby-hint" role="status">Responde a la solicitud de permisos del navegador.</p>}
         {!local.pending && micEnabled && <p className="room-lobby-hint" role="status">
