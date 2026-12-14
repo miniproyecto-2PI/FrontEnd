@@ -7,6 +7,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { UserAvatar } from '../ui/UserAvatar'
+import { AvatarPicker } from '../ui/AvatarPicker'
 import { useAnnouncer } from '../ui/LiveAnnouncer'
 import { ApiError } from '../../services/apiErrors'
 import { updateMyProfile, uploadMyAvatar } from '../../services/userService'
@@ -16,6 +17,7 @@ import {
   draftFromProfile,
   errorsFromApi,
   firstErrorField,
+  isPresetAvatar,
   validateProfileDraft,
 } from '../../utils/profileForm'
 import type { ProfileDraft, ProfileErrors, ProfileField } from '../../utils/profileForm'
@@ -39,7 +41,7 @@ interface Banner {
 
 const cardClass = 'bg-white border border-[#C2C6D5] rounded-2xl shadow-[0_2px_8px_-2px_rgba(11,37,64,0.05)]'
 
-/** ID del catálogo que la API acepta y la interfaz muestra como iniciales. */
+/** Avatar del catálogo que queda al quitar una foto, si no se eligió otro. */
 const NO_PHOTO_AVATAR = 'avatar-01'
 const isPhotoUrl = (value: string | null | undefined) => Boolean(value && /^(https?:|data:|blob:)/.test(value))
 
@@ -113,12 +115,23 @@ export function ProfileEditor({ profile, onSaved, footer }: ProfileEditorProps) 
     if (status === 'success') setStatus('idle')
   }
 
-  // Quitar la foto: la API solo acepta IDs del catálogo en el PATCH, y un ID del
-  // catálogo se muestra como iniciales (decisión UX: sin avatares ilustrados).
+  // Quitar la foto: la API solo acepta IDs del catálogo en el PATCH. Se conserva el
+  // avatar elegido; si no hay uno, queda el primero del catálogo.
   const handleRemovePhoto = () => {
     setAvatarFile(null)
     setAvatarPreview(null)
-    setDraft((current) => ({ ...current, avatar: isPhotoUrl(saved.avatar) ? NO_PHOTO_AVATAR : saved.avatar }))
+    setDraft((current) => ({
+      ...current,
+      avatar: isPresetAvatar(current.avatar) ? current.avatar : isPhotoUrl(saved.avatar) ? NO_PHOTO_AVATAR : saved.avatar,
+    }))
+    if (status === 'success') setStatus('idle')
+  }
+
+  // E2-12: el avatar ilustrado del registro también se puede cambiar desde el perfil.
+  const handlePresetAvatar = (id: string) => {
+    setAvatarFile(null)
+    setAvatarPreview(null)
+    setDraft((current) => ({ ...current, avatar: id }))
     if (status === 'success') setStatus('idle')
   }
 
@@ -269,7 +282,18 @@ export function ProfileEditor({ profile, onSaved, footer }: ProfileEditorProps) 
               </Badge>
             </div>
 
-            <div className="mt-6">
+            <AvatarPicker
+              name="profile-avatar"
+              legend="Elige un avatar"
+              value={avatarPreview || !isPresetAvatar(draft.avatar) ? '' : draft.avatar}
+              onChange={handlePresetAvatar}
+              disabled={isSaving}
+              className="mt-6 grid gap-2"
+              gridClassName="grid grid-cols-3 gap-2"
+            />
+
+            <div className="mt-5">
+              <p className="mb-2 text-xs font-semibold tracking-wide text-[#102c40]">O usa una foto tuya</p>
               <PhotoUploadControls
                 hasPhoto={Boolean(avatarPreview) || isPhotoUrl(draft.avatar)}
                 uploadLabel="Subir foto"
@@ -280,8 +304,8 @@ export function ProfileEditor({ profile, onSaved, footer }: ProfileEditorProps) 
             </div>
             <p className="mt-2 text-center text-xs text-[#424753]">
               {avatarFile || draft.avatar !== saved.avatar
-                ? 'La foto se aplica cuando seleccionas Guardar cambios.'
-                : 'Opcional. JPG, PNG o WebP, máximo 2 MB. Puedes usar una foto en lugar de tu avatar.'}
+                ? 'El cambio de imagen se aplica cuando seleccionas Guardar cambios.'
+                : 'Opcional. JPG, PNG o WebP, máximo 2 MB. Reemplaza al avatar elegido.'}
             </p>
           </section>
 

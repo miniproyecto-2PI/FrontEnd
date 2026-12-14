@@ -31,7 +31,13 @@
   background: #ba1a1a; color: white; font-size: .78rem; font-weight: 600;
 }
 .av-muted svg { width: 14px; height: 14px; }
-.av-controls { position: absolute; top: .35rem; inset-inline: .35rem; z-index: 1; display: flex; justify-content: flex-end; gap: .25rem; pointer-events: none; }
+.av-controls {
+  position: absolute; top: .35rem; inset-inline: .35rem; z-index: 1;
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: .25rem; pointer-events: none;
+}
+/* E2-08: etiqueta de anfitrión a la izquierda, sin cruzarse con el volumen. */
+.av-host { margin-inline-end: auto; min-width: 0; }
+.av-host > span { box-shadow: 0 1px 4px #001e2d26; }
 .av-controls:has(.av-volume[open]) { z-index: 4; }
 .av-tile:has(.av-volume[open]),
 .av-grid > li:has(.av-volume[open]),
@@ -40,6 +46,9 @@
 .av-control { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: none; background: white; color: #1f4e79; border: 1px solid #c2c6d5; border-radius: .5rem; }
 .av-volume summary, .av-volume-panel { pointer-events: auto; }
 .av-volume summary { list-style: none; cursor: pointer; }
+/* E2-17: el ícono va con el nivel de volumen visible («100%», «Sin sonido»). */
+.av-volume-trigger { display: inline-flex; width: auto; min-width: 2.75rem; gap: .25rem; padding-inline: .45rem; font-size: .75rem; font-weight: 700; line-height: 1; white-space: nowrap; }
+.av-volume-trigger svg { flex: none; }
 .av-volume summary::-webkit-details-marker { display: none; }
 .av-volume-panel { position: absolute; top: calc(100% + .2rem); right: 0; width: min(8.75rem, 100%); padding: .6rem; background: white; border: 1px solid #c2c6d5; border-radius: .6rem; box-shadow: 0 4px 16px #001e2d22; font-size: .85rem; overflow-wrap: anywhere; }
 .av-volume-panel { display: grid; gap: .4rem; }

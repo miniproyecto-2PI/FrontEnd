@@ -409,6 +409,39 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
       media={{ ...mediaOff, screenEnabled: ownPresentation ? share.active : Boolean(presentingPeer?.media.screenEnabled) }}
       status={presentingPeer?.status} />
   }
+  function stopPresenting() {
+    share.stop()
+    requestAnimationFrame(() => shareButton.current?.focus())
+  }
+
+  /**
+   * E2-07: franja visible sobre la presentación con quién presenta y, si eres tú,
+   * cómo cambiar o dejar de presentar. E2-09: en celular el chat tapa la
+   * presentación, así que la franja también aparece en el chat con «Ver presentación».
+   */
+  function presentingNotice(where: 'stage' | 'chat') {
+    if (!presenter || joining) return null
+    const title = share.active ? 'Estás presentando tu pantalla' : `${presenter.name} está presentando`
+    const detail = presenters.length > 1 ? `${presenters.length} pantallas compartidas.` : undefined
+    return <div className="room-presenting" data-own={share.active} data-where={where}>
+      {screenIcon}
+      <p className="room-presenting-text"><strong>{title}</strong>{detail && <span> {detail}</span>}</p>
+      {where === 'chat'
+        ? <div className="room-presenting-actions">
+            <button type="button" className="room-presenting-button" onClick={toggleChat}>Ver presentación</button>
+          </div>
+        : share.active && <div className="room-presenting-actions">
+            <button type="button" className="room-presenting-button" aria-disabled={share.pending}
+              onClick={() => { if (!share.pending) void share.changeSource() }}>
+              {share.pending ? 'Cambiando…' : 'Cambiar lo que presentas'}
+            </button>
+            <button type="button" className="room-presenting-button room-presenting-stop" onClick={stopPresenting}>
+              Dejar de presentar
+            </button>
+          </div>}
+    </div>
+  }
+
   const focusedPerson = people.find(person => person.uid === focusedUid) ?? people[0]
   const secondaryPeople = people.filter(person => person.uid !== focusedPerson?.uid)
 
@@ -640,7 +673,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
         </div>
         <div className="study-room-people" id="room-people-panel" data-visible={!chatMounted}>
           <section className="study-room-card study-participants" aria-labelledby="room-people-heading">
-            <div className="room-view-tools"><h2 id="room-people-heading">Participantes {connected && <span className="study-chip">{realtime.participants.length}</span>}</h2></div>
+            <div className="room-view-tools"><h2 id="room-people-heading">Participantes {connected && <span className="study-chip">{realtime.participants.length}</span>}</h2>
+              {presentingNotice('stage')}</div>
             <p className="sr-only">Selecciona un recuadro para ver a esa persona en grande.</p>
             {connected && people.length === 1 && !aloneDismissed && !showCreatedNotice && !permissionOpen &&
               <Alert variant="info" title="Solo estás tú en la sala" className="room-alone"
@@ -713,7 +747,8 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
         <div className="study-room-chat" id="room-chat-panel" hidden={!chatMounted}
           data-state={chatVisible ? 'open' : 'closing'} aria-hidden={!chatVisible} inert={!chatVisible}>
           <RoomChat chat={chat} author={viewer} connected={connected} send={realtime.send} visible={chatVisible}
-            onUnreadChange={setUnread} onClose={toggleChat} />
+            onUnreadChange={setUnread} onClose={toggleChat}
+            notice={!desktop && chatVisible ? presentingNotice('chat') : undefined} />
         </div>
         {expanded && sidePanel === 'people' && <aside className="room-roster study-room-card" aria-label="Lista de participantes">
           <h2>Participantes ({people.length})</h2>
@@ -751,8 +786,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
             <button type="button" role="menuitem" className="room-more-option room-more-action room-more-danger"
               onClick={() => {
                 close()
-                share.stop()
-                requestAnimationFrame(() => shareButton.current?.focus())
+                stopPresenting()
               }}>
               {stopSharingIcon}Dejar de presentar
             </button>
@@ -810,7 +844,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
         <span className="room-controls-sep" aria-hidden="true" />
         {exit}
       </nav>
-      <p id="room-sharing-status" className={presentationVisible || shareBlockedReason ? 'room-sharing-status' : 'sr-only'}>
+      <p id="room-sharing-status" className={shareBlockedReason && !presentationVisible ? 'room-sharing-status' : 'sr-only'}>
         {shareBlockedReason ?? (presenters.length > 1 ? `${presenters.length} pantallas compartidas${share.active ? ' (incluida la tuya)' : ''}.`
           : share.active ? 'Estás presentando.' : presenter ? presenter.name + ' está presentando.' : 'Puedes compartir con o sin audio.')}
       </p>
