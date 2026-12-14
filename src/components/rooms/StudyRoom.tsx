@@ -725,11 +725,12 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
       <nav className="room-stage-controls" aria-label="Controles de la sala">
         {(['audio', 'video'] as const).map(kind => {
           const enabled = kind === 'audio' ? local.state.micEnabled : local.state.cameraEnabled
-          const text = kind === 'audio' ? (enabled ? 'Micrófono' : 'Micrófono apagado') : (enabled ? 'Cámara' : 'Cámara apagada')
+          // US-15 (WCAG 2.5.3): el nombre accesible es el texto visible, que incluye el estado (E2-16)
+          const text = kind === 'audio' ? (enabled ? 'Micrófono encendido' : 'Micrófono apagado') : (enabled ? 'Cámara encendida' : 'Cámara apagada')
           const action = `${enabled ? 'Desactivar' : 'Activar'} ${kind === 'audio' ? 'micrófono' : 'cámara'}`
           return <button key={kind} type="button" className="study-exit room-control" data-state={enabled ? 'on' : 'off'}
             title={`${action} (${shortcuts[kind].label})`} aria-keyshortcuts={shortcuts[kind].keys}
-            aria-pressed={enabled} aria-label={kind === 'audio' ? 'Micrófono' : 'Cámara'}
+            aria-pressed={enabled}
             disabled={local.pending} onClick={() => local.toggle(kind)}>
             <MediaIcon kind={kind} off={!enabled}/><span>{text}</span>
           </button>

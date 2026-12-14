@@ -72,7 +72,7 @@ export function LoginForm({ form, onNavigateRegister }: LoginFormProps) {
           <div className="absolute inset-0 flex items-center" aria-hidden="true">
             <div className="w-full border-t border-[#e2e8f0]" />
           </div>
-          <span className="relative bg-white px-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+          <span className="relative bg-white px-3 text-[11px] font-medium uppercase tracking-wider text-slate-500">
             o con tu correo
           </span>
         </div>

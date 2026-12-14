@@ -58,7 +58,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 
       <div className="relative flex items-center">
         {startIcon && (
-          <div className="absolute left-3.5 flex items-center pointer-events-none text-slate-400" aria-hidden="true">
+          <div className="absolute left-3.5 flex items-center pointer-events-none text-slate-500" aria-hidden="true">
             {startIcon}
           </div>
         )}
@@ -71,7 +71,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           required={required}
           aria-invalid={!!error}
           aria-describedby={describedBy}
-          className={`w-full min-h-[48px] px-3.5 py-2.5 text-sm rounded-lg bg-white text-[#102c40] placeholder:text-slate-400 transition-colors border
+          className={`w-full min-h-[48px] px-3.5 py-2.5 text-sm rounded-lg bg-white text-[#102c40] placeholder:text-slate-500 transition-colors border
             ${startIcon ? 'pl-10' : ''}
             ${isPassword ? 'password-input pr-14' : endIcon || error || success ? 'pr-11' : ''}
             ${
@@ -117,7 +117,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
             </svg>
           </div>
         ) : endIcon ? (
-          <div className="absolute right-3.5 flex items-center pointer-events-none text-slate-400" aria-hidden="true">
+          <div className="absolute right-3.5 flex items-center pointer-events-none text-slate-500" aria-hidden="true">
             {endIcon}
           </div>
         ) : null}

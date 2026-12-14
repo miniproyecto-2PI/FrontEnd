@@ -119,7 +119,7 @@ export function RegisterForm({ form }: RegisterFormProps) {
                 helperText="De 3 a 20 caracteres: letras, números, punto (.) o guion bajo (_), sin espacios. Por ejemplo: maria_gomez."
                 disabled={isLoading}
                 required
-                startIcon={<span className="font-semibold text-xs text-slate-400">@</span>}
+                startIcon={<span className="font-semibold text-xs text-slate-500">@</span>}
                 badge={usernameStatus === 'taken' ? <Badge variant="error">✕ Ocupado</Badge> : undefined}
               />
 

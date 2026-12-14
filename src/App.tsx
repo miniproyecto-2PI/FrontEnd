@@ -16,6 +16,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { LiveAnnouncerProvider } from './components/ui/LiveAnnouncer'
 import { ProfilePage } from './pages/ProfilePage'
 import { RoomPage } from './pages/RoomPage'
+import { useRouteFocus } from './hooks/useRouteFocus'
 import { InformationPage } from './pages/InformationPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 
@@ -64,6 +65,9 @@ function SalasLanding() {
 function App() {
   const location = useLocation()
   const isRoomRoute = /^\/salas\/(?!(?:nueva|unirse)\/?$)[^/]+\/?$/i.test(location.pathname)
+
+  // US-15: el foco pasa al encabezado principal al navegar (la sala gestiona el suyo)
+  useRouteFocus(location.pathname, isRoomRoute)
 
   useEffect(() => {
     // El interior de una sala pone su propio título con el nombre de la sala (RoomPage)
