@@ -13,6 +13,8 @@ interface InfoSection {
 
 interface InfoTopic {
   title: string
+  /** Texto corto para la navegación entre páginas informativas. */
+  navLabel?: string
   path: string
   intro: ReactNode
   sections: InfoSection[]
@@ -114,13 +116,69 @@ const topics: Record<'ayuda' | 'accesibilidad' | 'privacidad' | 'terminos', Info
     ],
   },
   accesibilidad: {
-    title: 'Accesibilidad',
+    title: 'Declaración de accesibilidad',
+    navLabel: 'Accesibilidad',
     path: '/accesibilidad',
-    intro: 'Puedes recorrer Estudiemos con el teclado, orientarte con un lector de pantalla y ajustar el tamaño del texto.',
+    intro: <>
+      Queremos que cualquier estudiante pueda usar Estudiemos, también quien usa solo el teclado o un lector de pantalla.
+      Nuestra meta es cumplir las Pautas de Accesibilidad para el Contenido Web (WCAG) 2.2 en el nivel AA.
+    </>,
     sections: [
-      { title: 'Navegar con el teclado', body: <p>Pulsa Tab para avanzar al siguiente enlace o control y Mayús + Tab para volver al anterior. El contorno indica dónde estás. Para abrir un enlace, pulsa Intro.</p> },
-      { title: 'Ir al contenido principal', body: <p>Al empezar a recorrer la página con Tab, encontrarás el enlace «Saltar al contenido». Actívalo para pasar directamente al contenido principal. Con un lector de pantalla también puedes usar la lista de encabezados para encontrar una sección.</p> },
-      { title: 'Ampliar la lectura', body: <p>Usa el zoom del navegador para leer con mayor comodidad. En Windows, pulsa Ctrl y + para ampliar, Ctrl y − para reducir y Ctrl y 0 para recuperar el tamaño original.</p> },
+      {
+        title: 'Estado de cumplimiento',
+        body: <p>
+          Estudiemos es <strong>parcialmente conforme</strong> con WCAG 2.2 nivel AA: cumple la mayoría de los criterios y las
+          excepciones que conocemos se explican más abajo, en «Limitaciones conocidas».
+        </p>,
+      },
+      {
+        title: 'Qué puedes hacer',
+        body: <ul>
+          <li>Recorrer todas las pantallas con Tab, Mayús + Tab, Intro, Espacio, las flechas y Esc, con el foco siempre visible.</li>
+          <li>Saltar al contenido principal con el primer enlace de cada página y moverte por encabezados y regiones.</li>
+          <li>Escuchar quién entra o sale de la sala, quién empieza a presentar y los avisos importantes, sin mover el foco.</li>
+          <li>Conocer el nombre y el estado de cada control de la sala: micrófono, cámara, compartir pantalla, chat y salir.</li>
+          <li>Usar atajos en la sala: {modKey} + D para el micrófono, {modKey} + E para la cámara y Alt + C para el chat.</li>
+          <li>Leer los errores de los formularios junto a su campo, con una explicación de cómo corregirlos y sin perder lo escrito.</li>
+          <li>Iniciar sesión sin acertijos ni códigos, pegando la contraseña o usando tu gestor de contraseñas.</li>
+          <li>Ampliar la página hasta el 200 % o leerla en el celular sin perder contenido ni funciones.</li>
+          <li>Reducir las animaciones si tu sistema tiene activada la opción de reducir movimiento.</li>
+          <li>Encontrar la Ayuda siempre en el mismo lugar: en el menú principal y, dentro de la sala, en la barra de controles.</li>
+        </ul>,
+      },
+      {
+        title: 'Limitaciones conocidas',
+        body: <ul>
+          <li>Las llamadas no tienen subtítulos automáticos. Como alternativa, el chat de la sala queda guardado con su historial.</li>
+          <li>La pantalla compartida es una imagen: el lector de pantalla no puede leer su contenido. Te recomendamos compartir también el material por el chat.</li>
+          <li>Los navegadores de celular normalmente no permiten compartir pantalla; sí permiten ver lo que presentan los demás.</li>
+          <li>La ventana de Google para iniciar sesión y la página para cambiar la contraseña son de terceros y no dependen de nosotros.</li>
+        </ul>,
+      },
+      {
+        title: 'Cómo lo verificamos',
+        body: <p>
+          Revisamos cada pantalla con Lighthouse y axe (puntaje de accesibilidad de 95 o más), recorrimos las tareas principales
+          solo con el teclado y con el lector de pantalla NVDA, y registramos cada criterio de WCAG 2.2 A y AA como cumple, no
+          cumple o no aplica. Navegadores probados: Chrome, Edge y Firefox recientes. Última revisión: diciembre de 2026.
+        </p>,
+      },
+      {
+        title: 'Navegar con el teclado',
+        body: <p>Pulsa Tab para avanzar al siguiente enlace o control y Mayús + Tab para volver al anterior. El contorno indica dónde estás. Para abrir un enlace, pulsa Intro. Al cambiar de página, el foco pasa al título principal.</p>,
+      },
+      {
+        title: 'Ampliar la lectura',
+        body: <p>Usa el zoom del navegador para leer con mayor comodidad. En Windows, pulsa Ctrl y + para ampliar, Ctrl y − para reducir y Ctrl y 0 para recuperar el tamaño original.</p>,
+      },
+      {
+        title: 'Cuéntanos si algo no funciona',
+        body: <p>
+          Si encuentras una barrera de accesibilidad, descríbela en <a href={SUPPORT_URL} target="_blank" rel="noreferrer">el
+          registro de reportes del proyecto (se abre en una pestaña nueva)</a>: qué pantalla, qué intentabas hacer y qué
+          navegador o lector de pantalla usas. Lo revisaremos y te responderemos ahí mismo.
+        </p>,
+      },
     ],
   },
   privacidad: {
@@ -200,8 +258,8 @@ export function InformationPage({ topic }: { topic: InformationTopic }) {
     <main id="main-content" className="page-shell info-page" tabIndex={-1}>
       <div className="page-card">
         <nav className="info-nav" aria-label="Información de la plataforma">
-          {Object.values(topics).map(({ path, title }) => (
-            <NavLink key={path} to={path}>{title}</NavLink>
+          {Object.values(topics).map(({ path, title, navLabel }) => (
+            <NavLink key={path} to={path}>{navLabel ?? title}</NavLink>
           ))}
         </nav>
         <h1 ref={heading} tabIndex={-1}>{title}</h1>

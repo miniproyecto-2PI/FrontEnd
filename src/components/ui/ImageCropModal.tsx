@@ -193,7 +193,7 @@ export function ImageCropModal({
           <button
             type="button"
             onClick={onCancel}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
             aria-label="Cerrar recorte"
           >
             ✕
