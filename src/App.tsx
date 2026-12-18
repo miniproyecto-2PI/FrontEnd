@@ -51,7 +51,7 @@ function SalasLanding() {
   return (
     <PageShell title="Tus Salas" description="Inicia sesión para consultar tus salas de estudio o crea una nueva.">
       <div className="button-row">
-        <Link className="button" to="/ingresar">
+        <Link className="button button-outline" to="/ingresar">
           Iniciar sesión
         </Link>
         <Link className="button button-outline" to="/salas/unirse">

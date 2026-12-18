@@ -7,9 +7,13 @@ import { AuthError } from '../services/authService'
 import type { FormErrors, RegisterFormData, UserProfile } from '../types/auth'
 import {
   getUniversityName,
+  validatePersonName,
   validateRegisterForm,
   validateUsername,
 } from '../utils/validators'
+
+/** Campos que se llenan en el paso 1 del registro. */
+const STEP_ONE_FIELDS: ReadonlyArray<keyof RegisterFormData> = ['nombres', 'apellidos', 'username']
 
 export interface GeneralAlertState {
   variant: 'error' | 'warning' | 'info'
@@ -225,12 +229,20 @@ export function useRegisterForm(): UseRegisterFormReturn {
     if (!isValid) {
       setErrors(validationErrors)
       const count = Object.keys(validationErrors).length
+      // Si el error está en el paso 1 (nombres, apellidos o usuario), se vuelve a ese paso:
+      // si no, la persona cree que el problema está en el correo o la contraseña.
+      const onStepOne = firstErrorField !== null && STEP_ONE_FIELDS.includes(firstErrorField)
       setGeneralAlert({
         variant: 'error',
         title: `Por favor corrige ${count} ${count === 1 ? 'campo' : 'campos'} para continuar`,
-        message: 'Revisa los campos señalados a continuación. Conservamos tu información para que solo corrijas los datos con observaciones.',
+        message: onStepOne
+          ? 'Te devolvimos al paso 1 para corregir tus datos. Conservamos lo que escribiste en el paso 2.'
+          : 'Revisa los campos señalados a continuación. Conservamos tu información para que solo corrijas los datos con observaciones.',
       })
-      if (firstErrorField) {
+      if (onStepOne && firstErrorField) {
+        setStep(1)
+        requestAnimationFrame(() => focusFirstErrorField(firstErrorField))
+      } else if (firstErrorField) {
         focusFirstErrorField(firstErrorField)
       }
       return
@@ -308,8 +320,11 @@ export function useRegisterForm(): UseRegisterFormReturn {
 
   const handleNextStep = () => {
     const stepErrors: FormErrors = {}
-    if (!formData.nombres.trim()) stepErrors.nombres = 'Ingresa tus nombres.'
-    if (!formData.apellidos.trim()) stepErrors.apellidos = 'Ingresa tus apellidos.'
+    // Misma regla que al enviar (E2-10): un número en los apellidos se avisa aquí, no en el paso 2.
+    const nombresErr = validatePersonName(formData.nombres, 'nombres')
+    if (nombresErr) stepErrors.nombres = nombresErr
+    const apellidosErr = validatePersonName(formData.apellidos, 'apellidos')
+    if (apellidosErr) stepErrors.apellidos = apellidosErr
     const userErr = validateUsername(formData.username)
     if (userErr) stepErrors.username = userErr
     else if (usernameStatus === 'taken') stepErrors.username = 'Este nombre de usuario ya está en uso, prueba con otro.'
