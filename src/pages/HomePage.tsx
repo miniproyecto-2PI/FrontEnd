@@ -45,8 +45,9 @@ export function HomePage() {
               <Link className="button" to="/registro">
                 Registrarse <span aria-hidden="true">→</span>
               </Link>
-              <Link className="text-link" to="/ingresar">
-                Ya tengo una cuenta
+              {/* Un estilo por acción: «Registrarse» azul sólido e «Iniciar sesión» blanco con borde azul. */}
+              <Link className="button button-outline" to="/ingresar">
+                Iniciar sesión
               </Link>
             </div>
           )}
