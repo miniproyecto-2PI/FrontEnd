@@ -6,6 +6,7 @@ import type { Participant } from '../../services/roomService'
 import type { MediaState, RemotePeer } from '../../services/roomMedia'
 import { fitForRatio } from '../../utils/gridLayout'
 import { UserAvatar } from '../ui/UserAvatar'
+import { useAnnouncer } from '../ui/LiveAnnouncer'
 import { HostBadge } from './RoomCard'
 import type { RoomAudioSettings } from './RemoteAudio'
 
@@ -30,6 +31,7 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
   style?: CSSProperties
 }) {
   const video = useRef<HTMLVideoElement>(null)
+  const announce = useAnnouncer()
   const frame = useRef<HTMLDivElement>(null)
   const [orientation, setOrientation] = useState<'portrait' | 'landscape' | 'square'>('landscape')
   const [videoRatio, setVideoRatio] = useState(0)
@@ -152,6 +154,8 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
         onClick={resumePlayback}>Reproducir video</button>}
       <div className="av-name"><strong>{name}</strong>
         {!media.micEnabled && !presentation && <span className="av-muted" aria-hidden="true"><MediaIcon kind="audio" off/>Silenciado</span>}
+        {/* P01: se distingue de «Silenciado» (micrófono apagado): solo quien lo activó deja de oír. */}
+        {audio?.settings.muted && <span className="av-muted-for-me" aria-hidden="true"><MediaIcon kind="volume" off/>No le oyes</span>}
       </div>
       {onFocusPerson && <button type="button" className="av-focus" aria-label={'Mostrar a ' + name + ' en la pantalla principal'}
         aria-pressed={focused} onClick={onFocusPerson}/>}
@@ -160,6 +164,18 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
         derecha, en la misma fila, para que el botón no la tape en recuadros pequeños. */}
     <div className="av-controls">
       {host && !presentation && <span className="av-host"><HostBadge/></span>}
+      {/* U-P02-05: silenciar y reactivar con un clic en el altavoz; el volumen queda en un control aparte.
+          P01: el texto aclara que solo afecta a quien lo activa. */}
+      {audio && <button type="button" className="av-control av-mute-for-me" aria-pressed={audio.settings.muted}
+        aria-label={'Silenciar a ' + name + ' solo para ti'}
+        title={audio.settings.muted ? 'Volver a oír a ' + name : 'Silenciar a ' + name + ' solo para ti. Los demás aún le oyen.'}
+        onClick={() => {
+          const muted = !audio.settings.muted
+          audio.update({ ...audio.settings, muted })
+          announce(muted ? `Ya no oyes a ${name}. Los demás aún le oyen.` : `Vuelves a oír a ${name}.`)
+        }}>
+        <MediaIcon kind="volume" off={audio.settings.muted}/>
+      </button>}
       {audio && <details className="av-volume" onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
       }} onKeyDown={event => {
@@ -170,19 +186,18 @@ export function ParticipantTile({ person, own, host, stream, media, status, focu
           event.currentTarget.querySelector('summary')?.focus()
         }
       }}>
-        {/* E2-17: el volumen se ve junto al ícono; el nombre accesible incluye ese texto (WCAG 2.5.3). */}
+        {/* E2-17: el nivel se ve en el botón; el nombre accesible incluye ese texto (WCAG 2.5.3). */}
         <summary className="av-control av-volume-trigger" title={'Volumen de ' + name}>
-          <MediaIcon kind="volume" off={audio.settings.muted}/>
           <span className="sr-only">Volumen de {name}: </span>
-          <span className="av-volume-value">{audio.settings.muted ? 'Sin sonido' : `${audio.settings.volume}%`}</span>
+          <span className="av-volume-value">{audio.settings.volume}%</span>
+          <svg aria-hidden="true" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
         </summary>
         <div className="av-volume-panel">
           <label>Volumen de {name} <output>{audio.settings.volume}%</output>
-            <input type="range" min="0" max="100" value={audio.settings.volume} disabled={audio.settings.muted}
-              onChange={event => audio.update({ ...audio.settings, volume: Number(event.target.value) })}/>
+            <input type="range" min="0" max="100" value={audio.settings.volume}
+              onChange={event => audio.update({ ...audio.settings, volume: Number(event.target.value), muted: false })}/>
           </label>
-          <label><input type="checkbox" checked={audio.settings.muted}
-            onChange={event => audio.update({ ...audio.settings, muted: event.target.checked })}/> Silenciar para mí</label>
+          <p className="av-volume-note">Solo cambia lo que oyes tú. Los demás le siguen oyendo igual.</p>
         </div>
       </details>}
     </div>

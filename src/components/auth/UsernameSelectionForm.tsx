@@ -1,8 +1,10 @@
 import type { FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
 import { Alert } from '../ui/Alert'
 import type { UserProfile } from '../../types/auth'
+import { USERNAME_RULE } from '../../utils/validators'
 
 export interface UsernameSelectionFormProps {
   user: UserProfile
@@ -68,9 +70,7 @@ export function UsernameSelectionForm({
           <h1 className="text-2xl font-bold text-[#102c40] tracking-tight">
             Elige tu nombre de usuario
           </h1>
-          <p className="mt-1.5 text-xs sm:text-sm text-[#526679]">
-            Este identificador único te representará en tus salas de estudio.
-          </p>
+          <p className="mt-1.5 text-xs sm:text-sm text-[#526679]">Así te verán tus compañeros en las salas.</p>
         </div>
 
         {/* FORM */}
@@ -113,11 +113,19 @@ export function UsernameSelectionForm({
               </div>
             </div>
 
-            {/* P03-01: el formato se explica antes de escribir; las mayúsculas pasan a minúsculas */}
-            <p id="google-username-hint" className="text-xs text-[#526679] mt-0.5">
-              De 3 a 20 caracteres: minúsculas, números, punto (.) o guion bajo (_). Si escribes mayúsculas, las cambiamos a
-              minúsculas. La disponibilidad se verifica al guardar.
-            </p>
+            {/* P03-01 y U-P04-01: la regla se ve antes de escribir. U-P02-01: el resto queda en «Más detalles». */}
+            <p id="google-username-hint" className="text-xs text-[#526679] mt-0.5">{USERNAME_RULE}</p>
+            <details className="group text-xs text-[#526679]">
+              <summary className="inline-flex min-h-6 cursor-pointer items-center gap-1 rounded font-semibold text-[#1f4e79] hover:underline">
+                <span aria-hidden="true" className="transition-transform group-open:rotate-90">›</span>
+                Más detalles
+              </summary>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                <li>Si escribes mayúsculas, las cambiamos a minúsculas.</li>
+                <li>Comprobamos que nadie más lo use cuando guardas.</li>
+                <li>Podrás cambiarlo después desde tu perfil.</li>
+              </ul>
+            </details>
             {error && (
               <div id="google-username-error">
                 <Alert variant="error" className="mt-1 text-xs">
@@ -130,25 +138,21 @@ export function UsernameSelectionForm({
           {/* SUGGESTIONS PILLS */}
           {suggestions.length > 0 && (
             <div className="p-3.5 bg-[#f8fafc] border border-[#e2e8f0] rounded-xl flex flex-col gap-2">
-              <span className="text-[11px] font-semibold text-slate-600">
-                Alternativas sugeridas basadas en tu nombre:
-              </span>
+              <span id="google-username-suggestions" className="text-xs font-semibold text-slate-600">Sugerencias</span>
               <div className="flex items-center gap-2 flex-wrap">
                 {suggestions.map((sug) => (
                   <button
                     key={sug}
                     type="button"
                     onClick={() => onSelectSuggestion(sug)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-[#cbd5e1] hover:border-[#1f4e79] hover:bg-[#e7f1fb] text-[#1f4e79] font-medium text-xs rounded-full transition-all"
+                    aria-describedby="google-username-suggestions"
+                    className="inline-flex min-h-8 items-center gap-1.5 px-3 py-1 bg-white border border-[#cbd5e1] hover:border-[#1f4e79] hover:bg-[#e7f1fb] text-[#1f4e79] font-medium text-xs rounded-full transition-all"
                   >
                     <span>@{sug}</span>
-                    <span className="text-[10px] text-slate-500 font-bold">⊕</span>
+                    <span aria-hidden="true" className="text-[10px] text-slate-500 font-bold">⊕</span>
                   </button>
                 ))}
               </div>
-              <span className="text-[10px] text-slate-500">
-                Haz clic para seleccionar una alternativa disponible al instante.
-              </span>
             </div>
           )}
 
@@ -189,7 +193,7 @@ export function UsernameSelectionForm({
           <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
           <path d="M7 11V7a5 5 0 0110 0v4" />
         </svg>
-        <span>Tus datos institucionales están protegidos bajo estándares de privacidad universitaria.</span>
+        <Link to="/privacidad" className="underline hover:text-[#102c40]">Cómo cuidamos tus datos</Link>
       </div>
     </div>
   )

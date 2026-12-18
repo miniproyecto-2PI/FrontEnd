@@ -15,16 +15,33 @@ export function getUniversityName(email: string): string | null {
   return KNOWN_UNIVERSITIES[domain] ?? (domain.endsWith('.edu.co') ? 'Institución de Educación Superior' : null)
 }
 
+/** Reglas del nombre de usuario en una línea, para mostrarlas antes de escribir (P03-01, U-P04-01). */
+export const USERNAME_RULE = 'De 3 a 20 caracteres: letras sin tilde, números, punto (.) o guion bajo (_). Sin espacios, guiones (-) ni @.'
+
+/** U-P04-01: nombra el carácter que sobra para que la corrección sea inmediata. */
+function invalidCharacterMessage(username: string): string | null {
+  const invalid = [...username].find((char) => !/[a-zA-Z0-9_.]/.test(char))
+  if (invalid === undefined) return null
+  if (invalid === '-') return 'El guion (-) no se admite. Usa guion bajo (_) o punto (.), por ejemplo maria_gomez.'
+  if (invalid === '@') return 'No escribas la @: la agregamos nosotros. Usa letras, números, punto (.) o guion bajo (_).'
+  if (/\p{L}/u.test(invalid)) {
+    return `La «${invalid}» no se admite. Escribe las letras sin tilde ni ñ, por ejemplo «n» en lugar de «ñ».`
+  }
+  return `El carácter «${invalid}» no se admite. Usa letras, números, punto (.) o guion bajo (_).`
+}
+
 export function validateUsername(username: string): string | null {
   const trimmed = username.trim()
   if (!trimmed) {
     return 'El nombre de usuario es obligatorio.'
   }
-  if (trimmed.length < 3 || trimmed.length > 20) {
-    return 'El nombre de usuario debe tener entre 3 y 20 caracteres.'
-  }
   if (/\s/.test(username)) {
     return 'El nombre de usuario no puede contener espacios.'
+  }
+  const invalidCharacter = invalidCharacterMessage(trimmed)
+  if (invalidCharacter) return invalidCharacter
+  if (trimmed.length < 3 || trimmed.length > 20) {
+    return 'El nombre de usuario debe tener entre 3 y 20 caracteres.'
   }
   if (!USERNAME_REGEX.test(username)) {
     return 'Solo se permiten letras, números, punto (.) o guion bajo (_).'

@@ -70,6 +70,7 @@ export function DashboardPage({ openCreate = false, focusJoin = false }: Dashboa
   }, [navigationNotice, navigate, location.pathname])
   const joinInputId = useId()
   const joinErrorId = useId()
+  const joinHintId = useId()
   const joinInputRef = useRef<HTMLInputElement>(null)
   const createTriggerRef = useRef<HTMLElement | null>(null)
 
@@ -160,16 +161,24 @@ export function DashboardPage({ openCreate = false, focusJoin = false }: Dashboa
           </h1>
           <p className="mt-3 text-base sm:text-lg text-[#424753]">Crea una sala o únete con el ID que te compartió tu grupo.</p>
 
+          {/* U-P02-02: la misma acción se llama «Crear sala» en todo el panel.
+              U-P04-03: crear y unirse se distinguen con un rótulo visible y el campo dice dónde pegar el ID. */}
           <div className="mt-8 flex w-full flex-col items-stretch gap-4 sm:flex-row sm:items-start sm:justify-center">
-            <Button size="lg" className="sm:min-h-[62px] sm:min-w-52" onClick={openCreateDialog} aria-haspopup="dialog" icon={PlusIcon}>
-              Nueva sala
-            </Button>
+            <div className="flex flex-col gap-1.5 text-left">
+              <span className="px-1 text-sm font-semibold text-[#001E2D]" aria-hidden="true">¿Empiezas una sesión?</span>
+              <Button size="lg" className="sm:min-h-[62px] sm:min-w-52" onClick={openCreateDialog} aria-haspopup="dialog" icon={PlusIcon}>
+                Crear sala
+              </Button>
+            </div>
 
-            <form noValidate onSubmit={handleJoin} className="flex w-full flex-col gap-1.5 text-left sm:max-w-md">
+            <span className="self-center text-sm font-semibold text-[#424753] sm:mt-7" aria-hidden="true">o</span>
+
+            <form noValidate onSubmit={handleJoin} className="flex w-full flex-col gap-1.5 text-left sm:max-w-md"
+              aria-labelledby={`${joinInputId}-label`}>
+              <label id={`${joinInputId}-label`} htmlFor={joinInputId} className="px-1 text-sm font-semibold text-[#001E2D]">
+                ¿Tienes un ID? Únete a una sala
+              </label>
               <div className={`flex gap-2 rounded-xl border bg-white p-1.5 shadow-[0_2px_8px_-2px_rgba(11,37,64,0.05)] focus-within:ring-2 focus-within:ring-[#1f4e79] ${joinError ? 'border-[#BA1A1A]' : 'border-[#72777f]'}`}>
-                <label htmlFor={joinInputId} className="sr-only">
-                  ID de la sala para unirte
-                </label>
                 <input
                   ref={joinInputRef}
                   id={joinInputId}
@@ -179,18 +188,19 @@ export function DashboardPage({ openCreate = false, focusJoin = false }: Dashboa
                     setJoinCode(e.target.value)
                     if (joinError) setJoinError(null)
                   }}
-                  placeholder="ID de la sala, p. ej. 8K4M9Q2T"
+                  placeholder="Pega el ID, p. ej. 8K4M9Q2T"
                   autoComplete="off"
                   autoCapitalize="characters"
                   spellCheck={false}
                   aria-invalid={Boolean(joinError)}
-                  aria-describedby={joinError ? joinErrorId : undefined}
+                  aria-describedby={joinError ? `${joinErrorId} ${joinHintId}` : joinHintId}
                   className="min-h-11 min-w-0 flex-1 rounded-lg bg-transparent px-3 font-mono text-base tracking-wider text-[#001E2D] placeholder:font-sans placeholder:tracking-normal placeholder:text-[#5b6170] focus:outline-none"
                 />
                 <Button type="submit" variant="secondary" className="shrink-0" isLoading={joining} loadingText="Buscando…">
-                  Unirme
+                  Unirme con ID
                 </Button>
               </div>
+              <p id={joinHintId} className="px-1 text-sm text-[#424753]">Son 8 letras y números. Si te enviaron un enlace, solo ábrelo.</p>
               {joining && <p role="status" className="px-1 text-sm text-[#424753]">Buscando la sala…</p>}
               {joinError && (
                 <p id={joinErrorId} role="alert" className="flex items-start gap-1.5 px-1 text-sm font-medium text-red-700">

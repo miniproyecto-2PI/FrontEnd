@@ -7,6 +7,7 @@ import { PhotoUploadControls } from '../ui/PhotoUploadControls'
 import { UserAvatar } from '../ui/UserAvatar'
 import { AvatarPicker } from '../ui/AvatarPicker'
 import { RegisterHeader } from './RegisterHeader'
+import { USERNAME_RULE } from '../../utils/validators'
 import type { UseRegisterFormReturn } from '../../hooks/useRegisterForm'
 
 export interface RegisterFormProps {
@@ -116,7 +117,7 @@ export function RegisterForm({ form }: RegisterFormProps) {
                 onChange={(e) => handleChange('username', e.target.value)}
                 onBlur={handleUsernameBlur}
                 error={errors.username}
-                helperText="De 3 a 20 caracteres: letras, números, punto (.) o guion bajo (_), sin espacios. Por ejemplo: maria_gomez."
+                helperText={`${USERNAME_RULE} Por ejemplo: maria_gomez.`}
                 disabled={isLoading}
                 required
                 startIcon={<span className="font-semibold text-xs text-slate-500">@</span>}
