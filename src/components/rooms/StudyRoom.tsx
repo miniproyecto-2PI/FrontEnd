@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useRoomChat } from '../../hooks/useRoomChat'
 import { useRoomRealtime } from '../../hooks/useRoomRealtime'
 import { useElementSize } from '../../hooks/useElementSize'
@@ -20,7 +20,7 @@ import type { useLocalMedia } from '../../hooks/useLocalMedia'
 import { useScreenPresentation } from '../../hooks/useScreenPresentation'
 import { mediaOff } from '../../services/roomMedia'
 import { pickParticipantPeer } from '../../utils/participantPeer'
-import { CopyRoomIdButton } from './CopyRoomIdButton'
+import { InviteMenu } from './InviteMenu'
 import { ManageRoomDialog } from './ManageRoomDialog'
 import type { ManageRoomAction } from './ManageRoomDialog'
 import { RoomChat } from './RoomChat'
@@ -125,6 +125,10 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
   const helpButton = useRef<HTMLButtonElement>(null)
   const helpReturn = useRef<HTMLElement | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
+  // U-P02-06: salir pide confirmación para evitar una desconexión por error.
+  const [leaveOpen, setLeaveOpen] = useState(false)
+  const leaveButton = useRef<HTMLButtonElement>(null)
+  const leaveCancel = useRef<HTMLButtonElement>(null)
   const [aloneDismissed, setAloneDismissed] = useState(false)
   const announce = useAnnouncer()
   const desktop = useSyncExternalStore(subscribeToLayout, () => window.matchMedia(desktopQuery).matches)
@@ -573,13 +577,13 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
     <button key={mode} type="button" role="menuitemradio" aria-checked={layout === mode}
       className="room-more-option" onClick={() => { setLayout(mode); close() }}>{label}</button>
   ))
-  const exit = <Link className="study-exit room-control room-leave" to="/panel" aria-label="Salir de la sala"
-    state={{ roomNotice: 'Saliste de la sala', roomNoticeName: room.name }}>
+  const exit = <button ref={leaveButton} type="button" className="study-exit room-control room-leave" aria-label="Salir de la sala"
+    aria-haspopup="dialog" onClick={() => setLeaveOpen(true)}>
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
       <path strokeLinecap="round" strokeLinejoin="round" d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4m5-4 5-5-5-5m5 5H8" />
     </svg>
     <span>Salir</span>
-  </Link>
+  </button>
 
   return (
     <div ref={roomView} className="room-session" data-expanded={expanded}>
@@ -611,7 +615,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
             <Button variant="outline" onClick={() => setShareOpen(false)}>Cancelar</Button>
           </div>
         </Dialog>
-        {owner && showCreatedNotice && !permissionOpen && !removed && <RoomCreatedNotice roomId={room.id}
+        {owner && showCreatedNotice && !permissionOpen && !removed && <RoomCreatedNotice roomId={room.id} roomName={room.name}
         onDismiss={() => { setShowCreatedNotice(false); heading.current?.focus() }} />}
       <header className="room-stage-bar">
         <div className="room-identity">
@@ -630,7 +634,7 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
           <div className="room-code">
             <span className="room-code-label">ID de la sala</span>
             <code className="room-code-value">{room.id}</code>
-            <CopyRoomIdButton roomId={room.id} roomName={room.name} />
+            <InviteMenu roomId={room.id} roomName={room.name} />
           </div>
           {!expanded && !permissionOpen && (!local.stream || local.message) && <Button variant="outline" disabled={local.pending}
             onClick={() => setPermissionOpen(true)}>Configurar dispositivos</Button>}
@@ -678,10 +682,10 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
             <p className="sr-only">Selecciona un recuadro para ver a esa persona en grande.</p>
             {connected && people.length === 1 && !aloneDismissed && !showCreatedNotice && !permissionOpen &&
               <Alert variant="info" title="Solo estás tú en la sala" className="room-alone"
-                action={<span className="flex flex-wrap gap-2"><CopyRoomIdButton roomId={room.id} roomName={room.name} />
-                  <CopyRoomIdButton kind="link" roomId={room.id} roomName={room.name} /></span>}
+                action={<InviteMenu roomId={room.id} roomName={room.name} align="start" />}
                 onDismiss={() => setAloneDismissed(true)}>
-                Comparte el ID <strong className="font-mono tracking-wider">{room.id}</strong> o el enlace para que tu grupo se una.
+                {/* U-P02-04: el ID ya se ve una vez en la cabecera; aquí solo se indica cómo compartirlo. */}
+                Usa «Invitar» para enviar el enlace o el ID a tu grupo.
               </Alert>}
             <div className="room-grid-area" ref={gridArea}>
               {joining && <div role="status">
@@ -852,12 +856,12 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
       <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title="Ayuda de la sala" returnFocusRef={helpReturn} closeOnBackdrop>
         <div className="room-help">
           <h3>Invita a tu grupo</h3>
-          <p>Comparte el ID o el enlace de la sala. El ID se escribe en el panel, en «ID de la sala para unirte»; el enlace
-            abre la sala directamente.</p>
+          <p>Con «Invitar» copias el enlace, que abre la sala directamente, o el ID, que se escribe en el panel, en
+            «Unirme con ID».</p>
           <div className="room-code">
+            <span className="room-code-label">ID de la sala</span>
             <code className="room-code-value">{room.id}</code>
-            <CopyRoomIdButton roomId={room.id} roomName={room.name} />
-            <CopyRoomIdButton kind="link" roomId={room.id} roomName={room.name} />
+            <InviteMenu roomId={room.id} roomName={room.name} align="start" />
           </div>
           <h3>Atajos de teclado</h3>
           <dl className="room-shortcuts">
@@ -875,6 +879,17 @@ export function StudyRoom({ initialRoom, viewer, justCreated, onMissing, local }
         onDeleteStart={() => { ownDeletion.current = true }}
         onDeleteFailure={() => { ownDeletion.current = false }}
         onDeleted={() => returnToPanel('Sala eliminada')} />}
+      <Dialog open={leaveOpen && !removed} onClose={() => setLeaveOpen(false)} role="alertdialog"
+        title="¿Quieres salir de la sala?" returnFocusRef={leaveButton} initialFocusRef={leaveCancel}
+        description={`Se apagarán tu cámara y tu micrófono${share.active ? ' y dejarás de presentar' : ''}. Puedes volver a entrar a «${room.name}» desde tu panel.`}>
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button ref={leaveCancel} variant="outline" onClick={() => setLeaveOpen(false)}>Cancelar</Button>
+          <Button variant="danger" onClick={() => {
+            setLeaveOpen(false)
+            navigate('/panel', { state: { roomNotice: 'Saliste de la sala', roomNoticeName: room.name } })
+          }}>Salir</Button>
+        </div>
+      </Dialog>
       <Dialog open={removed} title="El anfitrión eliminó la sala" role="alertdialog"
         hideClose icon={<span className="grid size-12 place-items-center rounded-full bg-amber-50 text-amber-700">
           <svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

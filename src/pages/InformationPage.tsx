@@ -41,16 +41,16 @@ const topics: Record<'ayuda' | 'accesibilidad' | 'privacidad' | 'terminos', Info
       {
         title: 'Crear una sala e invitar a tu grupo',
         body: <ol>
-          <li>En tu <Link to="/panel">panel</Link>, elige «Nueva sala» y escribe un nombre, por ejemplo «Repaso del parcial».</li>
+          <li>En tu <Link to="/panel">panel</Link>, elige «Crear sala» y escribe un nombre, por ejemplo «Repaso del parcial».</li>
           <li>La sala recibe un ID de 8 caracteres, por ejemplo 8K4M9Q2T.</li>
-          <li>Comparte el ID o el enlace de la sala. El ID se escribe en el panel; el enlace abre la sala directamente.</li>
+          <li>Dentro de la sala, elige «Invitar»: copia el enlace, que abre la sala directamente, o el ID, que se escribe en el panel.</li>
         </ol>,
       },
       {
         title: 'Unirte a una sala',
         body: <>
           <p>
-            Escribe el ID en tu panel, en el campo «ID de la sala para unirte», y elige «Unirme». También puedes abrir el
+            Pega el ID en tu panel, en «¿Tienes un ID? Únete a una sala», y elige «Unirme con ID». También puedes abrir el
             enlace que te compartieron.
           </p>
           <p>Las salas a las que entras quedan en tu panel, en «Salas a las que te uniste», para volver sin escribir el ID.</p>

@@ -53,6 +53,16 @@
 .av-volume-panel { position: absolute; top: calc(100% + .2rem); right: 0; width: min(8.75rem, 100%); padding: .6rem; background: white; border: 1px solid #c2c6d5; border-radius: .6rem; box-shadow: 0 4px 16px #001e2d22; font-size: .85rem; overflow-wrap: anywhere; }
 .av-volume-panel { display: grid; gap: .4rem; }
 .av-volume-panel input[type=range] { width: 100%; accent-color: #0059c6; }
+.av-volume-note { margin: 0; color: #424753; font-size: .75rem; line-height: 1.3; }
+/* U-P02-05: altavoz de un clic; cuando está activo se ve presionado. */
+.av-mute-for-me { pointer-events: auto; cursor: pointer; }
+.av-mute-for-me[aria-pressed=true] { background: #1f4e79; color: white; border-color: #1f4e79; }
+.av-mute-for-me:hover { border-color: #1f4e79; }
+.av-muted-for-me {
+  display: inline-flex; align-items: center; gap: .25rem; padding: .12rem .45rem; border-radius: .35rem;
+  background: #00375e; color: white; font-size: .78rem; font-weight: 600;
+}
+.av-muted-for-me svg { width: 14px; height: 14px; }
 .av-status { padding: .35rem .5rem; font-size: .75rem; overflow-wrap: anywhere; }
 .av-grid :focus-visible { outline: 3px solid #0059c6; outline-offset: -3px; }
 .av-invite { display: grid; min-height: 7rem; align-content: center; justify-items: center; gap: .35rem; border: 1px dashed #a6b6c4; border-radius: .75rem; background: #f5faff; font-size: .8rem; }

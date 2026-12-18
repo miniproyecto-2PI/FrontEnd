@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { Room } from '../../services/roomService'
 import { formatRoomDate } from '../../utils/rooms'
-import { CopyRoomIdButton } from './CopyRoomIdButton'
+import { InviteMenu } from './InviteMenu'
 
 export function HostBadge() {
   return (
@@ -28,7 +28,7 @@ export function GuestBadge() {
   )
 }
 
-/** Tarjeta de sala del panel (US-06): nombre, rol, ID con "Copiar ID" y "Entrar a la sala". */
+/** Tarjeta de sala del panel (US-06): nombre, rol, ID con «Invitar» (U-P02-03) y «Entrar a la sala». */
 export function RoomCard({ room, actions, role = 'host' }: { room: Room; actions?: ReactNode; role?: 'host' | 'guest' }) {
   const created = formatRoomDate(room.createdAt)
   const headingId = `room-${room.id}-name`
@@ -62,7 +62,7 @@ export function RoomCard({ room, actions, role = 'host' }: { room: Room; actions
           <span className="block text-xs font-medium text-[#424753]">ID de la sala</span>
           <span className="font-mono text-base font-bold tracking-[0.12em] text-[#00375e]">{room.id}</span>
         </p>
-        <CopyRoomIdButton roomId={room.id} roomName={room.name} />
+        <InviteMenu roomId={room.id} roomName={room.name} />
       </div>
 
       <Link

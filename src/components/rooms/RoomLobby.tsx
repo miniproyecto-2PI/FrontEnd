@@ -6,7 +6,7 @@ import type { Participant, Room } from '../../services/roomService'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { UserAvatar } from '../ui/UserAvatar'
-import { CopyRoomIdButton } from './CopyRoomIdButton'
+import { InviteMenu } from './InviteMenu'
 import { MediaIcon } from './ParticipantTile'
 
 export function RoomLobby({ room, viewer, local, onJoin }: {
@@ -57,7 +57,7 @@ export function RoomLobby({ room, viewer, local, onJoin }: {
         <h1 ref={heading} tabIndex={-1} id="lobby-heading">{room.name}</h1>
         <div className="room-lobby-id">
           <span className="study-chip">ID de la sala: {room.id}</span>
-          <CopyRoomIdButton roomId={room.id} roomName={room.name} />
+          <InviteMenu roomId={room.id} roomName={room.name} align="start" />
         </div>
         <p className="room-lobby-hint">Tu cámara y micrófono son privados hasta que entres. También puedes entrar con ambos apagados.</p>
         <Button fullWidth disabled={local.pending} onClick={onJoin}>Entrar a la sala</Button>
