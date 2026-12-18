@@ -107,22 +107,38 @@
   white-space: nowrap;
 }
 
+/* Un estilo por acción: «Iniciar sesión» siempre blanco con borde azul y «Registrarse» siempre
+   azul sólido, igual que en la portada, /salas y los formularios. */
+.site-header .nav-login,
 .site-header .nav-register {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 44px;
   padding-inline: 14px;
-  border: 1px solid #9db6ca;
+  border: 1px solid var(--blue);
   border-radius: 10px;
-  color: var(--blue);
   font-size: 13px;
   font-weight: 700;
 }
 
+.site-header .nav-login {
+  background: #fff;
+  color: var(--blue);
+}
+
+.site-header .nav-login:hover {
+  background: var(--blue-dark);
+  color: #fff;
+}
+
+.site-header .nav-register {
+  background: var(--blue);
+  color: #fff;
+}
+
 .site-header .nav-register:hover {
-  background: #e7f1fb;
-  border-color: var(--blue);
+  background: var(--blue-dark);
 }
 
 html {
